@@ -14,7 +14,7 @@ class ExportTest extends TestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 
-		require_once PLUGIN_PATH . '/search-regex-loader.php';
+		require_once PLUGIN_PATH . '/search-regex.php';
 	}
 
 	protected function setUp(): void {
@@ -31,6 +31,9 @@ class ExportTest extends TestCase {
 	private function preventFormulaInjection( $value ) {
 		$reflection = new ReflectionClass( $this->export );
 		$method = $reflection->getMethod( 'sanitise_csv_column' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
 		return $method->invoke( $this->export, $value );
 	}
 

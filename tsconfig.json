@@ -6,7 +6,7 @@
 		"jsx": "react-jsx",
 		"target": "esnext",
 		"module": "esnext",
-		"lib": ["dom", "esnext"],
+		"lib": ["dom", "dom.iterable", "esnext"],
 		"types": ["node", "jest"],
 		"noEmit": true,
 		"isolatedModules": true,

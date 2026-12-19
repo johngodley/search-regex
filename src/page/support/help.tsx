@@ -58,7 +58,6 @@ const Help = () => {
 						'search-regex'
 					),
 					{
-						/* eslint-disable-next-line jsx-a11y/anchor-has-content */
 						email: (
 							<a
 								href={

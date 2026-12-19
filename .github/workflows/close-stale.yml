@@ -9,10 +9,14 @@ jobs:
     permissions:
       issues: write
       pull-requests: write
+      actions: write
     steps:
-      - uses: actions/stale@v3
+      - uses: actions/stale@v11
         with:
+          days-before-issue-stale: 60
           days-before-issue-close: 5
+          days-before-pr-stale: -1
+          stale-issue-message: "This issue is awaiting a response from the creator. It will be closed in 5 days without one."
           close-issue-message: "This issue was automatically closed awaiting a response from the creator. Please re-open with more information."
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           only-labels: need-feedback

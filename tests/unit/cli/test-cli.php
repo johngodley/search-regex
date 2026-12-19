@@ -13,7 +13,7 @@ class SearchRegexCLITest extends TestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 
-		require_once PLUGIN_PATH . '/search-regex-loader.php';
+		require_once PLUGIN_PATH . '/search-regex.php';
 	}
 
 	protected function setUp(): void {
@@ -24,6 +24,9 @@ class SearchRegexCLITest extends TestCase {
 	private function invokeExtractMatchedTexts( array $result ): array {
 		$reflection = new ReflectionClass( $this->cli );
 		$method = $reflection->getMethod( 'extract_matched_texts' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
 		return $method->invoke( $this->cli, $result );
 	}
 

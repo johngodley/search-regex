@@ -31,10 +31,14 @@ trait Has_Meta {
 	/**
 	 * Get meta data
 	 *
-	 * @param array<string, array<mixed>> $meta Meta data.
+	 * @param array<string, array<mixed>>|false $meta Meta data, or false if there is none.
 	 * @return MetaData
 	 */
-	private function get_meta( array $meta ) {
+	private function get_meta( $meta ) {
+		if ( $meta === false ) {
+			$meta = [];
+		}
+
 		$items = array_map(
 			function ( $item ) use ( $meta ) {
 				$value = new Type\Value( $meta[ $item ][0] );
@@ -71,7 +75,7 @@ trait Has_Meta {
 				$this->log_save( $meta_type . ' meta delete', (string) $row_id . ' = ' . $key->get_value() . ' = ' . $value->get_value() );
 
 				if ( Plugin\Settings::init()->can_save() ) {
-					delete_metadata( $meta_type, $row_id, $key->get_value(), $value->get_value() );
+					delete_metadata( $meta_type, absint( $row_id ), $key->get_value(), $value->get_value() );
 				}
 			}
 

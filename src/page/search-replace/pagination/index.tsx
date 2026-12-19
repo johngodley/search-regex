@@ -11,7 +11,7 @@ interface Progress {
 }
 
 interface Totals {
-	matched_rows: number | null; // eslint-disable-line camelcase
+	matched_rows: number | null;
 	rows: number;
 }
 
@@ -37,7 +37,7 @@ function Pagination( props: PaginationProps ) {
 		perPage = 25,
 		noTotal = false,
 	} = props;
-	const { matched_rows: matchedRows, rows } = totals; // eslint-disable-line camelcase
+	const { matched_rows: matchedRows, rows } = totals;
 
 	// For advanced searches, show pagination if we have totals data (even if matched_rows is 0)
 	// Only hide if matchedRows is null/undefined (no search performed yet)

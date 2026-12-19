@@ -79,7 +79,7 @@ class Terms extends Source\Source {
 
 		if ( Plugin\Settings::init()->can_save() ) {
 			$term = get_term( $row_id );
-			if ( $term instanceof \WP_Term && wp_delete_term( $row_id, $term->taxonomy ) ) {
+			if ( $term instanceof \WP_Term && $term->taxonomy !== '' && wp_delete_term( $row_id, $term->taxonomy ) ) {
 				return true;
 			}
 

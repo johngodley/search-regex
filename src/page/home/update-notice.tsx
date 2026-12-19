@@ -10,13 +10,11 @@ function UpdateNotice() {
 	const saveSettingsMutation = useSaveSettings();
 
 	function dismiss() {
-		/* eslint-disable camelcase */
 		const updateNotice = SearchRegexi10n.update_notice;
 		if ( updateNotice !== undefined ) {
 			saveSettingsMutation.mutate( { update_notice: updateNotice } );
 		}
 		SearchRegexi10n.update_notice = false;
-		/* eslint-enable camelcase */
 	}
 
 	/* eslint-disable camelcase */

@@ -1,6 +1,6 @@
 {
 	"require-dev": {
-		"yoast/phpunit-polyfills": "^1.1.1",
+		"yoast/phpunit-polyfills": "^4.0",
 		"wp-cli/wp-cli-bundle": ">=2.10",
 		"phpcsstandards/phpcsextra": "^1.2.1",
 		"phpstan/extension-installer": "^1.4.1",
@@ -8,7 +8,7 @@
 		"phpstan/phpstan-mockery": "^2.0",
 		"phpstan/phpstan-phpunit": "^2.0",
 		"phpunit/phpunit": "^9.6.20",
-		"sirbrillig/phpcs-variable-analysis": "^2.11.19",
+		"sirbrillig/phpcs-variable-analysis": "^3.0",
 		"wp-coding-standards/wpcs": "^3.1",
 		"phpstan/phpstan-strict-rules": "^2.0",
 		"szepeviktor/phpstan-wordpress": "^2.0",

@@ -2,7 +2,6 @@ parameters:
 	level: 8
 	paths:
 		- search-regex.php
-		- search-regex-loader.php
 		- build/search-regex-version.php
 		- includes
 	scanFiles:

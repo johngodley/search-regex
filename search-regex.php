@@ -6,7 +6,7 @@ Description: Adds search and replace functionality across posts, pages, comments
 Version: 3.5.1
 Author: John Godley
 Requires PHP: 7.4
-Requires at least: 6.6
+Requires at least: 6.7
 Text Domain: search-regex
 ============================================================================================================
 For full license details see license.txt

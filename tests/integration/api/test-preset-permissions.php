@@ -231,4 +231,15 @@ class PresetPermissionsApiTest extends SearchRegex_Api_Test {
 
 		$this->assertEquals( 400, $result->status, wp_json_encode( $result->data ) );
 	}
+
+	public function testImportRejectsMultipleFiles() {
+		$this->setNonce();
+
+		$request = new WP_REST_Request( 'POST', '/search-regex/v1/preset/import' );
+		$request->set_file_params( [ 'file' => [ 'tmp_name' => [ '/tmp/one', '/tmp/two' ] ] ] );
+		$result = rest_do_request( $request );
+
+		$this->assertEquals( 400, $result->status );
+		$this->assertEquals( 'searchregex_import_preset', $result->data['code'] );
+	}
 }
