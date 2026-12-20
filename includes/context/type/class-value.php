@@ -91,6 +91,10 @@ class Value extends Context\Context {
 		return false;
 	}
 
+	public function is_same_item( Context\Context $context ) {
+		return $context instanceof Context\Type\Value && $this->value === $context->value;
+	}
+
 	/**
 	 * Convert the Context\Type\Text to to_json
 	 *

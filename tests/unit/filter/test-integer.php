@@ -37,12 +37,12 @@ class FilterIntegerTest extends TestCase {
 		$filter = $this->getFilter( [] );
 		$expected = [
 			'column' => 'author',
-			'startValue' => 0,
-			'endValue' => 0,
+			'startValue' => null,
+			'endValue' => null,
 			'logic' => 'equals',
 		];
 
-		$this->assertEquals( $expected, $filter->to_json() );
+		$this->assertSame( $expected, $filter->to_json() );
 		$this->assertFalse( $filter->is_valid() );
 	}
 
@@ -51,13 +51,14 @@ class FilterIntegerTest extends TestCase {
 		$filter = $this->getFilter( $options );
 		$expected = [
 			'column' => 'author',
-			'startValue' => 0,
-			'endValue' => 0,
+			'startValue' => null,
+			'endValue' => null,
 			'logic' => 'equals',
 		];
 
-		$this->assertEquals( $expected, $filter->to_json() );
+		$this->assertSame( $expected, $filter->to_json() );
 		$this->assertTrue( $filter->is_valid() );
+		$this->assertFalse( $filter->is_complete() );
 	}
 
 	public function testRangeQuery() {
@@ -73,7 +74,7 @@ class FilterIntegerTest extends TestCase {
 		$filter = $this->getFilter( $options );
 		$query = $this->getQueryForFilter( $filter );
 
-		$this->assertEquals( 'SELECT author FROM posts WHERE (author <= 1 OR author >= 3)', $query->get_as_sql() );
+		$this->assertEquals( 'SELECT author FROM posts WHERE (author < 1 OR author > 3)', $query->get_as_sql() );
 	}
 
 	public function testOtherQuery() {

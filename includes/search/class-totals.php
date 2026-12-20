@@ -130,17 +130,22 @@ class Totals {
 	}
 
 	/**
+	 * Get the number of rows that are paged through: every row for an advanced search, otherwise just the matches.
+	 *
+	 * @return int
+	 */
+	private function get_searchable_rows() {
+		return $this->has_advanced ? $this->grand_totals['rows'] : $this->grand_totals['matched_rows'];
+	}
+
+	/**
 	 * Get the next page offset.
 	 *
 	 * @param int $next_offset The offset of the next page.
 	 * @return int|false Next offset, or false if no next offset
 	 */
 	public function get_next_page( $next_offset ) {
-		if ( $this->has_advanced ) {
-			return $next_offset >= $this->grand_totals['rows'] ? false : $next_offset;
-		}
-
-		return $next_offset >= $this->grand_totals['matched_rows'] ? false : $next_offset;
+		return $next_offset >= $this->get_searchable_rows() ? false : $next_offset;
 	}
 
 	/**

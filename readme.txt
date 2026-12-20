@@ -3,7 +3,7 @@ Contributors: johnny5
 Donate link: http://searchregex.com/donation/
 Tags: search, replace, regex, regular expression, database
 Tested up to: 7.2
-Stable tag: 3.5.1
+Stable tag: 3.6.0
 License: GPLv3
 
 Search Regex adds a powerful set of search and replace functions to WordPress posts, pages, custom post types, and other data.
@@ -126,7 +126,19 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 = 3.5 =
 * Changes to optional capabilities system
 
+= 3.6 =
+* Requires WordPress 6.7. Users can no longer be deleted, options are limited to network administrators on multisite, and SQL exports leave out joined columns such as categories and meta
+
 == Changelog ==
+
+= 3.6.0 - December 2026 =
+* Users can no longer be deleted, as this also deletes everything they have written
+* Various improvements to capabilities
+* Fix bulk actions changing too many or too few rows
+* Fix a meta value in the row editor no longer overwrites other values with the same key
+* Fix error when saving settings before dismissing the version notice
+* Fix progress not showing when an action finishes in one request
+* Fix rows being skipped and repeated when searching three or more sources
 
 = 3.5.1 - October 6th 2026 =
 * Fix security issue with serialized user meta (found by R3D)

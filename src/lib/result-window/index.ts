@@ -38,10 +38,10 @@ function adjustPerPage( requestCount: number, perPage: number, speed = INCREMENT
  * Don't flood the server with requests by ensuring that there's enough of a gap between this request and the last
  * @param cb
  */
-function throttle( cb: () => void ): void {
+function throttle( cb: () => void ): number {
 	const currentTime = new Date().getTime();
 
-	setTimeout(
+	return window.setTimeout(
 		() => {
 			lastTime = currentTime;
 			cb();
@@ -116,12 +116,15 @@ export function useSlidingSearchWindow(
 		}
 
 		const adjustedPerPage = adjustPerPage( requestCount, perPage );
-		throttle( () => {
+		const timer = throttle( () => {
 			// Check fresh values inside throttled callback to avoid stale closures
 			if ( requestCountRef.current === 0 || ! canLoadRef.current ) {
 				return;
 			}
 			onPerformRef.current( adjustedPerPage );
 		} );
+
+		// Cancelling removes the component, and a waiting request must not be made after that
+		return () => clearTimeout( timer );
 	}, [ canLoad, perPage, requestCount ] ); // Removed onError and onPerform from dependencies
 }

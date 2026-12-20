@@ -30,7 +30,8 @@ class Integer_Value extends Modifier\Modifier {
 	public function __construct( $option, Schema\Column $schema ) {
 		parent::__construct( $option, $schema );
 
-		if ( isset( $option['value'] ) ) {
+		// Anything that isn't a number, such as a cleared input, changes nothing rather than setting 0
+		if ( isset( $option['value'] ) && is_numeric( $option['value'] ) ) {
 			$this->value = intval( $option['value'], 10 );
 		}
 

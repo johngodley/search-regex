@@ -34,6 +34,21 @@ class Filter_Integer extends Filter_Type {
 	protected bool $has_value = false;
 
 	/**
+	 * Is there a usable start value? Without one `start_value` is 0, which was not asked for.
+	 */
+	private bool $has_start = false;
+
+	/**
+	 * Is there a usable end value?
+	 */
+	private bool $has_end = false;
+
+	/**
+	 * Is the range backwards? The end is raised to the start, which would make `notrange` match everything.
+	 */
+	private bool $is_reversed = false;
+
+	/**
 	 * Join object
 	 */
 	protected ?Sql\Join\Join $join = null;
@@ -43,11 +58,14 @@ class Filter_Integer extends Filter_Type {
 
 		if ( isset( $item['startValue'] ) && $item['startValue'] !== '' ) {
 			$this->start_value = intval( $item['startValue'], 10 );
+			$this->has_start = is_numeric( $item['startValue'] );
 			$this->has_value = true;
 		}
 
 		if ( isset( $item['endValue'] ) && $item['endValue'] !== '' ) {
+			$this->is_reversed = $this->has_start && intval( $item['endValue'], 10 ) < $this->start_value;
 			$this->end_value = max( intval( $item['endValue'], 10 ), $this->start_value );
+			$this->has_end = is_numeric( $item['endValue'] );
 			$this->has_value = true;
 		}
 
@@ -69,14 +87,26 @@ class Filter_Integer extends Filter_Type {
 	public function to_json() {
 		return [
 			'column' => $this->schema->get_column(),
-			'startValue' => $this->start_value,
-			'endValue' => $this->end_value,
+			'startValue' => $this->has_start ? $this->start_value : null,
+			'endValue' => $this->has_end ? $this->end_value : null,
 			'logic' => $this->logic,
 		];
 	}
 
 	public function is_valid() {
 		return $this->has_value;
+	}
+
+	public function is_complete() {
+		if ( $this->logic === 'has' || $this->logic === 'hasnot' ) {
+			return $this->join !== null;
+		}
+
+		if ( $this->logic === 'range' || $this->logic === 'notrange' ) {
+			return $this->has_start && $this->has_end && ! $this->is_reversed;
+		}
+
+		return $this->has_start;
 	}
 
 	/**
@@ -101,8 +131,9 @@ class Filter_Integer extends Filter_Type {
 
 				$where = new Sql\Where\Where_And( [ $lower, $upper ] );
 			} elseif ( $this->logic === 'notrange' ) {
-				$lower = new Sql\Where\Where_Integer( $select, '<=', $this->start_value );
-				$upper = new Sql\Where\Where_Integer( $select, '>=', $this->end_value );
+				// The opposite of a range, which includes both ends
+				$lower = new Sql\Where\Where_Integer( $select, '<', $this->start_value );
+				$upper = new Sql\Where\Where_Integer( $select, '>', $this->end_value );
 
 				$where = new Sql\Where\Where_Or( [ $lower, $upper ] );
 			} elseif ( $this->logic !== 'has' && $this->logic !== 'hasnot' ) {
@@ -138,7 +169,7 @@ class Filter_Integer extends Filter_Type {
 			} elseif ( $this->logic === 'range' ) {
 				$matched = $value >= $this->start_value && $value <= $this->end_value;
 			} elseif ( $this->logic === 'notrange' ) {
-				$matched = $value <= $this->start_value || $value >= $this->end_value;
+				$matched = $value < $this->start_value || $value > $this->end_value;
 			} elseif ( $this->logic === 'has' || $this->logic === 'hasnot' ) {
 				// Logic is done in SQL
 				$matched = true;

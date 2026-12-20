@@ -26,6 +26,11 @@ class Member_Value extends Modifier\Modifier {
 	private array $values = [];
 
 	/**
+	 * Have values been chosen, or is there a default? Without one, replacing would remove everything.
+	 */
+	private bool $has_values = false;
+
+	/**
 	 * Constructor
 	 *
 	 * @param MemberModifierOption $option Member modification options.
@@ -41,11 +46,13 @@ class Member_Value extends Modifier\Modifier {
 
 		if ( $schema->get_options() ) {
 			$this->values = [ $schema->get_options()[0]['value'] ];
+			$this->has_values = true;
 		}
 
 		// @phpstan-ignore booleanAnd.rightAlwaysTrue
 		if ( isset( $option['values'] ) && is_array( $option['values'] ) ) {
 			$this->values = array_map( [ $this, 'get_value' ], $option['values'] );
+			$this->has_values = true;
 		}
 	}
 
@@ -93,7 +100,7 @@ class Member_Value extends Modifier\Modifier {
 	}
 
 	/**
-	 * Get all values that we are not matching
+	 * Split the column values into those to keep, and those to remove
 	 *
 	 * @param array<string|int> $action_values Values to check for.
 	 * @param array<string|int> $column_values Values to check against.
@@ -101,8 +108,8 @@ class Member_Value extends Modifier\Modifier {
 	 */
 	private function get_exclude( $action_values, $column_values ) {
 		// Remove any that we're excluding
-		$same = array_intersect( $action_values, $column_values );
-		$delete = array_diff( $column_values, $action_values );
+		$same = array_diff( $column_values, $action_values );
+		$delete = array_intersect( $column_values, $action_values );
 
 		return [ $same, $delete ];
 	}
@@ -119,6 +126,10 @@ class Member_Value extends Modifier\Modifier {
 	}
 
 	public function perform( $row_id, $row_value, Source\Source $source, Search\Column $column, array $raw, $save_mode ) {
+		if ( ! $this->has_values ) {
+			return $column;
+		}
+
 		$action_values = $this->values;
 		$column_values = array_map(
 			fn( $context ) => $this->get_value( $context instanceof Context\Type\Value ? $context->get_value() : '' ),
@@ -134,7 +145,7 @@ class Member_Value extends Modifier\Modifier {
 
 		if ( $this->operation === 'replace' ) {
 			$same = array_intersect( $action_values, $column_values );
-			$delete = array_diff( $column_values, $action_values );
+			$delete = array_values( array_diff( $column_values, $action_values ) );
 			$add = array_diff( $action_values, $column_values );
 
 			// Which one of the 'deletes' can 'replace' an 'add'

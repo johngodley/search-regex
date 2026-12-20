@@ -156,7 +156,9 @@ class Source_Route extends Api\Route {
 
 		if ( isset( $value['items'] ) ) {
 			foreach ( $value['items'] as $item ) {
-				$result = $this->contains_keys( [ 'value', 'key' ], $item );
+				// An existing item is found by its ID, and a new one doesn't have one yet
+				$is_new = is_array( $item ) && ( $item['type'] ?? '' ) === 'add';
+				$result = $this->contains_keys( $is_new ? [ 'value', 'key' ] : [ 'value', 'key', 'id' ], $item );
 
 				if ( is_wp_error( $result ) ) {
 					return $result;
@@ -178,11 +180,7 @@ class Source_Route extends Api\Route {
 	 * @return WP_Error|list<SourceInfo> Return an array of sources, or a WP_Error
 	 */
 	public function getSources( WP_REST_Request $request ) {
-		$sources = Source\Manager::get_all_sources();
-
-		if ( ! Plugin\Capabilities::is_administrator() ) {
-			$sources = array_values( array_filter( $sources, fn( $source ) => ! Source\Manager::is_sensitive_class( $source['class'] ) ) );
-		}
+		$sources = array_values( array_filter( Source\Manager::get_all_sources(), fn( $source ) => Source\Manager::can_access_class( $source['class'] ) ) );
 
 		return array_map(
 			fn( $source ) => [

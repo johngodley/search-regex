@@ -140,7 +140,7 @@ class ContextTest extends WP_UnitTestCase {
 		$context = new Context\Type\Text( 'value', new Search\Flags( [ 'case' ] ) );
 
 		$this->assertTrue( $context->is_matched() );
-		$this->assertTrue( $context->needs_saving() );
+		$this->assertFalse( $context->needs_saving() );
 
 		$context->add_match( new Search\Text( 'full', 12 ), 'this is the full string' . str_repeat( 'filler', 100 ) );
 

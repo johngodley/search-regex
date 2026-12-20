@@ -131,4 +131,24 @@ class Modifier_Date_Test extends SearchRegex_Api_Test {
 	// 	$this->assertEquals( '2019-01-01 01:01:01', $context->get_replacement() );
 	// 	$this->assertInstanceOf( Context\Type\Replace::class, $context );
 	// }
+
+	public static function provide_invalid_dates() {
+		return [ [ 'not a date' ], [ '' ], [ [ 'x' ] ] ];
+	}
+
+	/**
+	 * @dataProvider provide_invalid_dates
+	 */
+	public function testInvalidDateIsNotSet( $value ) {
+		$modifier = $this->get_modifier( [ 'operation' => 'set', 'value' => $value ] );
+
+		$this->assertNull( $modifier->to_json()['value'] );
+	}
+
+	public function testSetDateThatIsNotTextIsInvalid() {
+		$modifier = $this->get_modifier( [ 'operation' => 'set', 'value' => [ 'x' ] ] );
+		$invalid = $this->get_modifier( [ 'operation' => 'set', 'value' => 'not a date' ] );
+
+		$this->assertSame( $invalid->to_json(), $modifier->to_json() );
+	}
 }

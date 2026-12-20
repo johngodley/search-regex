@@ -3,9 +3,11 @@ import { __ } from '@wordpress/i18n';
 import { Placeholder, Button } from '@wp-plugin-components';
 import SearchFlags from '../../../search-flags';
 import getValueType from '../../../value-type';
-import type { SchemaColumn, ResultColumn, ContextList } from '../../../../types/search';
+import type { SchemaColumn, ResultColumn } from '../../../../types/search';
 
 interface MetaItem {
+	// Database ID, which a new item doesn't have
+	id?: number;
 	type: 'value' | 'delete' | 'replace' | 'add';
 	key: string;
 	value: string;
@@ -20,16 +22,8 @@ interface MetaValueProps {
 	onAdd?: () => void;
 	onDelete: ( onOff?: boolean ) => void;
 	type: 'replace' | 'add';
-	original?: ContextList;
+	original?: MetaItem;
 	isNew?: boolean;
-}
-
-function getType( item: { context?: string; value?: string } ): string {
-	if ( item.context ) {
-		return item.context;
-	}
-
-	return item.value || '';
 }
 
 function MetaValue( {
@@ -58,11 +52,7 @@ function MetaValue( {
 					onChange={ ( ev: ChangeEvent< HTMLInputElement > ) =>
 						onChange( {
 							key: ev.target.value,
-							type:
-								original &&
-								getType( original.key as { context?: string; value?: string } ) === ev.target.value
-									? 'value'
-									: type,
+							type: original?.key === ev.target.value ? 'value' : type,
 						} )
 					}
 				/>
@@ -92,12 +82,7 @@ function MetaValue( {
 						onChange={ ( ev: ChangeEvent< HTMLInputElement > ) =>
 							onChange( {
 								value: ev.target.value,
-								type_value:
-									original &&
-									getType( original.value as { context?: string; value?: string } ) ===
-										ev.target.value
-										? 'value'
-										: type,
+								type_value: original?.value === ev.target.value ? 'value' : type,
 							} )
 						}
 						placeholder={ item.type === 'add' ? __( 'New meta value', 'search-regex' ) : '' }
@@ -109,12 +94,7 @@ function MetaValue( {
 						onChange={ ( ev: ChangeEvent< HTMLTextAreaElement > ) =>
 							onChange( {
 								value: ev.target.value,
-								type_value:
-									original &&
-									getType( original.value as { context?: string; value?: string } ) ===
-										ev.target.value
-										? 'value'
-										: type,
+								type_value: original?.value === ev.target.value ? 'value' : type,
 							} )
 						}
 						placeholder={ item.type === 'add' ? __( 'New meta value', 'search-regex' ) : '' }
@@ -151,7 +131,7 @@ interface ReplaceKeyValueProps {
 	disabled: boolean;
 	setReplacement: ( values: { items: MetaItem[] } ) => void;
 	column: ResultColumn;
-	loadColumn: () => Promise< { items: Array< { key: string; value: string; value_type?: string } > } >;
+	loadColumn: () => Promise< { items: Array< { id: number; key: string; value: string; value_type?: string } > } >;
 	fetchData: ( value: string ) => Promise< unknown >;
 	context: unknown;
 }
@@ -161,29 +141,31 @@ export default function ReplaceKeyValue( {
 	replacement,
 	disabled,
 	setReplacement,
-	column,
 	loadColumn,
 }: ReplaceKeyValueProps ): JSX.Element {
 	const [ loading, setLoading ] = useState( true );
+	// The complete items as they are in the database. The search results only have some of them, and crop long values
+	const [ originals, setOriginals ] = useState< MetaItem[] >( [] );
 	const [ newItem, setItem ] = useState< MetaItem | null >( null );
 	void schema;
 
 	useEffect( () => {
 		loadColumn().then( ( columnData ) => {
 			if ( columnData ) {
-				setReplacement( {
-					items: columnData.items.map( ( item ) => {
-						const metaItem: MetaItem = {
-							type: 'value',
-							key: item.key,
-							value: item.value,
-						};
-						if ( item.value_type !== undefined ) {
-							metaItem.value_type = item.value_type;
-						}
-						return metaItem;
-					} ),
+				const items = columnData.items.map( ( item ) => {
+					const metaItem: MetaItem = {
+						id: item.id,
+						type: 'value',
+						key: item.key,
+						value: item.value,
+					};
+					if ( item.value_type !== undefined ) {
+						metaItem.value_type = item.value_type;
+					}
+					return metaItem;
 				} );
+				setOriginals( items );
+				setReplacement( { items } );
 				setItem( getNewItem() );
 			} else {
 				setReplacement( {
@@ -239,16 +221,14 @@ export default function ReplaceKeyValue( {
 				items: [ ...replacement.items.slice( 0, pos ), ...replacement.items.slice( pos + 1 ) ],
 			} );
 		} else {
-			const contexts = column.contexts as ContextList[];
-			const context = contexts[ pos ];
-			if ( context ) {
-				changeValue( pos, {
-					key: ( context.key as { value: string } ).value,
-					value: ( context.value as unknown as { value: string } ).value,
-					type: onoff ? 'value' : 'delete',
-					type_value: onoff ? 'value' : 'delete',
-				} );
-			}
+			const original = originals[ pos ];
+
+			changeValue( pos, {
+				// Deleting or restoring an item undoes any edits
+				...( original && { key: original.key, value: original.value } ),
+				type: onoff ? 'value' : 'delete',
+				type_value: onoff ? 'value' : 'delete',
+			} );
 		}
 	}
 
@@ -265,7 +245,8 @@ export default function ReplaceKeyValue( {
 	return (
 		<>
 			{ replacement.items.map( ( item, pos ) => {
-				const original = ( column.contexts as ContextList[] )[ pos ];
+				// Existing items keep their position, as new ones are added after them
+				const original = item.type === 'add' ? undefined : originals[ pos ];
 				return (
 					<MetaValue
 						key={ pos }

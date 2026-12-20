@@ -71,6 +71,7 @@ function SearchActions() {
 	const setIsSaving = useSearchStore( ( state ) => state.setIsSaving );
 	const setCanCancel = useSearchStore( ( state ) => state.setCanCancel );
 	const setReplaceAll = useSearchStore( ( state ) => state.setReplaceAll );
+	const setRunningSearch = useSearchStore( ( state ) => state.setRunningSearch );
 	const mode = useSearchStore( ( state ) => state.mode );
 
 	const { action: rawAction = '', actionOption = {}, replacement = null } = search;
@@ -94,16 +95,12 @@ function SearchActions() {
 		setStatus( STATUS_IN_PROGRESS );
 		// Reset progress to initial state for new replace operation
 		setProgress( { next: false } );
+		setTotals( { matched_rows: 0, rows: 0 } );
 		clearExportData();
 
-		const payload =
-			mode === 'simple'
-				? {
-						...search,
-						action: 'replace',
-						actionOption: {},
-				  }
-				: search;
+		// A new object, so it identifies this run
+		const payload = mode === 'simple' ? { ...search, action: 'replace', actionOption: {} } : { ...search };
+		setRunningSearch( payload );
 
 		performMutation.mutate(
 			{
@@ -113,11 +110,16 @@ function SearchActions() {
 			},
 			{
 				onSuccess: ( data ) => {
+					// Cancelled while waiting. Continuing would leave the form locked, with nothing to finish the run
+					if ( ! useSearchStore.getState().isSaving ) {
+						return;
+					}
+
 					// Convert API results (number row_id) to Result[] (string row_id)
 					// Export results are accumulated in useSearch and data.results is empty for exports
 					setResults( convertToResults( data.results ) );
 					setTotals( convertToSearchTotals( data.totals ) );
-					setProgress( convertToSearchProgress( data.progress ) );
+					setProgress( { ...convertToSearchProgress( data.progress ), matched: data.progress.rows ?? 0 } );
 
 					// For regex searches, keep status as IN_PROGRESS if there are more pages
 					// The sliding window in ReplaceProgress will handle the rest
@@ -126,18 +128,17 @@ function SearchActions() {
 						// Keep status as IN_PROGRESS so ReplaceProgress sliding window continues
 						setStatus( STATUS_IN_PROGRESS );
 					} else {
-						// All done - mark as complete and clear busy flags
+						// All done. ReplaceProgress stays until the user clicks Finished, which clears the
+						// other flags. Until then we are still busy, as a search would be saved
 						setStatus( data.status ?? STATUS_COMPLETE );
 						setCanCancel( false );
-						setReplaceAll( false );
-						// For export, keep isSaving=true so ReplaceProgress stays mounted
-						// long enough for the saveExport useEffect to fire
-						if ( effectiveAction !== 'export' ) {
-							setIsSaving( false );
-						}
 					}
 				},
 				onError: () => {
+					if ( ! useSearchStore.getState().isSaving ) {
+						return;
+					}
+
 					setStatus( STATUS_FAILED );
 					setIsSaving( false );
 					setCanCancel( false );

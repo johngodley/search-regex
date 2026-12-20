@@ -19,6 +19,17 @@ class SearchRegex_Api_Test extends WP_Ajax_UnitTestCase {
 		$this->nonce = wp_create_nonce( 'wp_rest' );
 	}
 
+	/**
+	 * An administrator who can access everything, which on multisite needs a network administrator
+	 */
+	protected function setNetworkAdmin() {
+		$this->setNonce();
+
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
+	}
+
 	protected function setUnauthorised() {
 		$this->_setRole( 'anything' );
 		$this->nonce = wp_create_nonce( 'wp_rest' );

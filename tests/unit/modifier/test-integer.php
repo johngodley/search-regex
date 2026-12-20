@@ -71,18 +71,18 @@ class ModifierIntegerTest extends TestCase {
 		$this->assertEquals( 42, $json['value'] );
 	}
 
-	public function testBadValueConvertedToZero() {
-		$modifier = $this->getModifier( [ 'value' => 'cats' ] );
-		$json = $modifier->to_json();
+	public function testValueThatIsNotANumberIsIgnored() {
+		foreach ( [ '', 'cats', [] ] as $value ) {
+			$json = $this->getModifier( [ 'value' => $value ] )->to_json();
 
-		$this->assertEquals( 0, $json['value'] );
+			$this->assertNull( $json['value'] );
+		}
 	}
 
-	public function testArrayValueConvertedToZero() {
-		$modifier = $this->getModifier( [ 'value' => [] ] );
-		$json = $modifier->to_json();
+	public function testZeroIsKept() {
+		$json = $this->getModifier( [ 'value' => '0' ] )->to_json();
 
-		$this->assertEquals( 0, $json['value'] );
+		$this->assertSame( 0, $json['value'] );
 	}
 
 	public function testNegativeValue() {

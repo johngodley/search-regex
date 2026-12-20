@@ -64,6 +64,17 @@ class Modifier_Member_Test extends SearchRegex_Api_Test {
 		$this->assertInstanceOf( Context\Type\Replace::class, $contexts[2] );
 	}
 
+	public function testReplaceRetainsFirstMemberAndPairsSecondWithNewValue() {
+		$modifier = $this->get_modifier( [ 'operation' => 'replace', 'values' => [ 19, 21 ] ] );
+		$contexts = $this->perform( $modifier, [ 19, 20 ] );
+
+		$this->assertCount( 2, $contexts );
+		$this->assertEquals( 19, $contexts[0]->get_value() );
+		$this->assertInstanceOf( Context\Type\Replace::class, $contexts[1] );
+		$this->assertEquals( 20, $contexts[1]->get_value() );
+		$this->assertEquals( 21, $contexts[1]->get_replacement() );
+	}
+
 	public function testReplaceDelete() {
 		$modifier = $this->get_modifier( [ 'operation' => 'replace', 'values' => [ 1 ] ] );
 		$contexts = $this->perform( $modifier, [ 19, 20 ] );
@@ -102,6 +113,7 @@ class Modifier_Member_Test extends SearchRegex_Api_Test {
 		$this->assertInstanceOf( Context\Type\Value::class, $contexts[1] );
 		$this->assertInstanceOf( Context\Type\Delete::class, $contexts[2] );
 		$this->assertInstanceOf( Context\Type\Delete::class, $contexts[3] );
+		$this->assertEquals( [ 19, 20, 1, 2 ], array_map( fn( $context ) => $context->get_value(), $contexts ) );
 	}
 
 	public function testExcludeNone() {
@@ -111,5 +123,7 @@ class Modifier_Member_Test extends SearchRegex_Api_Test {
 		$this->assertEquals( 2, count( $contexts ) );
 		$this->assertInstanceOf( Context\Type\Value::class, $contexts[0] );
 		$this->assertInstanceOf( Context\Type\Value::class, $contexts[1] );
+		$this->assertNotInstanceOf( Context\Type\Delete::class, $contexts[0] );
+		$this->assertNotInstanceOf( Context\Type\Delete::class, $contexts[1] );
 	}
 }

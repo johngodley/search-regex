@@ -61,7 +61,7 @@ class SearchRegexAdminPayloadTest extends SearchRegex_Api_Test {
 	}
 
 	public function testAdministratorPayload() {
-		$this->setNonce();
+		$this->setNetworkAdmin();
 
 		$payload = $this->getPayload();
 

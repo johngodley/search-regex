@@ -7,6 +7,7 @@ use SearchRegex\Schema;
 use SearchRegex\Source;
 use SearchRegex\Filter;
 use SearchRegex\Plugin;
+use WP_Error;
 
 /**
  * @phpstan-type PresetTag array{name: string, title: string}
@@ -17,7 +18,7 @@ use SearchRegex\Plugin;
  *     searchFlags?: array<string, mixed>,
  *     source?: list<string>,
  *     action?: string,
- *     filters?: array<string, mixed>,
+ *     filters?: array<mixed>,
  *     view?: list<string>
  * }
  * @phpstan-type ImportResult array{imported: int, skipped: int}
@@ -100,9 +101,11 @@ class Preset {
 	/**
 	 * Filters
 	 *
-	 * @var Filter\Filter[]
+	 * @var array<mixed>
 	 */
 	private array $filters = [];
+
+	private ?WP_Error $filter_error = null;
 
 	/**
 	 * View
@@ -302,9 +305,13 @@ class Preset {
 			$this->action = Action\Action::create( $search['action'], Action\Action::get_options( $search ), $schema );
 		}
 
-		// @phpstan-ignore booleanAnd.rightAlwaysTrue
-		if ( isset( $search['filters'] ) && is_array( $search['filters'] ) ) {
-			$this->filters = Filter\Filter::create( $search['filters'], $schema );
+		// Never let normalization silently remove a restriction from a saved search.
+		$filters = $search['filters'] ?? $this->filters;
+		$valid = Filter\Filter::validate( $filters, $schema );
+		$this->filters = (array) $filters;
+		$this->filter_error = $valid instanceof WP_Error ? $valid : null;
+		if ( true === $valid && $filters ) {
+			$this->filters = array_map( fn( $filter ) => $filter->to_json(), Filter\Filter::create( $filters, $schema ) );
 		}
 
 		// @phpstan-ignore booleanAnd.rightAlwaysTrue
@@ -327,10 +334,13 @@ class Preset {
 	 * Update the preset
 	 *
 	 * @param PresetParams $params New preset values.
-	 * @return bool
+	 * @return bool|WP_Error
 	 */
 	public function update( $params ) {
 		$this->set_values( $params );
+		if ( $this->filter_error ) {
+			return $this->filter_error;
+		}
 		$existing = self::get_all();
 
 		foreach ( $existing as $pos => $preset ) {
@@ -360,9 +370,12 @@ class Preset {
 	/**
 	 * Save and create a new preset. Will generate an ID.
 	 *
-	 * @return bool
+	 * @return bool|WP_Error
 	 */
 	public function create() {
+		if ( $this->filter_error ) {
+			return $this->filter_error;
+		}
 		$this->id = uniqid();
 		$existing = self::get_all();
 
@@ -405,9 +418,7 @@ class Preset {
 				'perPage' => $this->per_page,
 				'searchFlags' => $this->search_flags->to_json(),
 				'source' => $this->source,
-				'filters' => array_map(
-					fn( $filter ) => $filter->to_json(), $this->filters
-				),
+				'filters' => $this->filters,
 				'view' => $this->view,
 			],
 			$this->action === null ? [] : $this->action->to_json()
@@ -488,16 +499,12 @@ class Preset {
 	 * @return bool
 	 */
 	public function can_access() {
-		if ( Plugin\Capabilities::is_administrator() ) {
-			return true;
-		}
-
-		if ( $this->action instanceof Action\Type\Run ) {
+		if ( $this->action instanceof Action\Type\Run && ! Plugin\Capabilities::is_administrator() ) {
 			return false;
 		}
 
 		foreach ( $this->source as $source ) {
-			if ( Source\Manager::is_sensitive_source( $source ) ) {
+			if ( ! Source\Manager::can_access_source( $source ) ) {
 				return false;
 			}
 		}
@@ -522,7 +529,7 @@ class Preset {
 	 * Import presets from a file. Presets the current user can't access are skipped.
 	 *
 	 * @param string $filename Filename to import.
-	 * @return ImportResult Number of presets imported and skipped
+	 * @return ImportResult|WP_Error Number imported and skipped, or a filter error if none could be imported
 	 */
 	public static function import( $filename ) {
 		$result = [
@@ -538,6 +545,7 @@ class Preset {
 			return $result;
 		}
 
+		$filter_error = null;
 		foreach ( $json as $params ) {
 			$preset = new Preset( $params );
 
@@ -550,11 +558,17 @@ class Preset {
 				continue;
 			}
 
-			$preset->create();
+			$created = $preset->create();
+			if ( $created instanceof WP_Error ) {
+				$filter_error = $created;
+				$result['skipped']++;
+				continue;
+			}
+
 			$result['imported']++;
 		}
 
-		return $result;
+		return $result['imported'] === 0 && $filter_error ? $filter_error : $result;
 	}
 
 	/**

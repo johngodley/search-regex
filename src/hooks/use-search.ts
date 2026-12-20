@@ -21,6 +21,7 @@ import {
 interface SearchParams extends SearchValues {
 	page?: number;
 	save?: boolean;
+	cursor?: string;
 	searchDirection?: string;
 	limit?: number;
 }
@@ -31,13 +32,17 @@ export function useSearch() {
 
 	return useMutation< SearchResponse, Error, SearchParams >( {
 		mutationFn: async ( searchParams ) => {
+			const run = useSearchStore.getState().runningSearch;
 			const response = await apiFetch( postApiRequest( 'search-regex/v1/search', searchParams ) );
 			// For export saves, parse with the export schema and accumulate the raw data,
 			// then return a SearchResponse-shaped object with empty results so all callers
 			// can treat the response uniformly.
 			if ( searchParams.action === 'export' && searchParams.save ) {
 				const parsed = exportActionResponseSchema.parse( response );
-				appendExportData( parsed.results );
+				// Don't mix rows from a cancelled export into one started since
+				if ( useSearchStore.getState().runningSearch === run ) {
+					appendExportData( parsed.results );
+				}
 				return { ...parsed, results: [] };
 			}
 			return searchResponseSchema.parse( response );

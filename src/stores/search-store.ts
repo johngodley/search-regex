@@ -56,6 +56,7 @@ export function convertToSearchTotals( data: {
  * @param {number | undefined}           data.current  - Current position
  * @param {number | undefined}           data.rows     - Total rows
  * @param {boolean | number | undefined} data.previous - Previous page indicator
+ * @param {string | undefined}           data.cursor   - Position to continue a save from
  * @return {SearchProgress} SearchProgress with all available fields preserved
  */
 export function convertToSearchProgress( data: {
@@ -63,6 +64,7 @@ export function convertToSearchProgress( data: {
 	current?: number | undefined;
 	rows?: number | undefined;
 	previous?: boolean | number | undefined;
+	cursor?: string | undefined;
 } ): SearchProgress {
 	// Preserve all fields including current (even if it's 0)
 	// Check if current exists in the data object (even if it's 0)
@@ -72,6 +74,7 @@ export function convertToSearchProgress( data: {
 
 	const result: SearchProgress = {
 		next: data.next,
+		...( data.cursor !== undefined ? { cursor: data.cursor } : {} ),
 	};
 
 	// Explicitly assign each field if it exists
@@ -174,6 +177,9 @@ interface SearchStore {
 	addToCumulativeMatchedRows: ( count: number ) => void;
 
 	// Replace operation
+	// The search that is being performed, which may differ from the form, and is used for every page of it
+	runningSearch: SearchValues | null;
+	setRunningSearch: ( search: SearchValues ) => void;
 	replaceAll: boolean;
 	setReplaceAll: ( replaceAll: boolean ) => void;
 	replacing: unknown[];
@@ -228,6 +234,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 			rows: 0,
 		},
 		progress: { next: false },
+		runningSearch: null,
 		replaceAll: false,
 		replacing: [],
 		exportData: [],
@@ -267,6 +274,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 		setCumulativeMatchedRows: ( cumulativeMatchedRows ) => set( { cumulativeMatchedRows } ),
 		addToCumulativeMatchedRows: ( count ) =>
 			set( ( state ) => ( { cumulativeMatchedRows: state.cumulativeMatchedRows + count } ) ),
+		setRunningSearch: ( runningSearch ) => set( { runningSearch } ),
 		setReplaceAll: ( replaceAll ) =>
 			set( ( state ) => ( {
 				replaceAll,

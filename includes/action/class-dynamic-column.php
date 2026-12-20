@@ -47,8 +47,6 @@ class Dynamic_Column {
 	private int $level = 0;
 
 	public function __construct() {
-		add_filter( 'searchregex_text', [ $this, 'replace_text' ], 10, 5 );
-
 		$this->shortcodes = apply_filters(
 			'searchregex_shortcodes', [
 				'md5',

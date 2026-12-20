@@ -7,6 +7,8 @@ use SearchRegex\Schema;
 use SearchRegex\Search;
 use SearchRegex\Filter;
 use SearchRegex\Context;
+use WP_Error;
+use WP_HTML_Tag_Processor;
 
 /**
  * Represents a source of data that can be searched. Typically maps directly to a database table
@@ -264,7 +266,52 @@ abstract class Source {
 	public function get_matched_rows( $offset, $limit ) {
 		$builder = new Sql\Builder();
 
-		// Create query
+		return $builder->get_search( $this->get_matched_query( $offset, $limit ) );
+	}
+
+	/**
+	 * Get rows that match the filters, by ID rather than position. Unlike an offset this is not affected by earlier rows
+	 * being changed, deleted, or added.
+	 *
+	 * @param int $after_id Only rows with a higher ID.
+	 * @param int $max_id Only rows up to and including this ID.
+	 * @param int $limit Maximum number of rows.
+	 * @return list<array<string, mixed>>|\WP_Error The database rows, or \WP_Error on error
+	 */
+	public function get_rows_after( int $after_id, int $max_id, int $limit ) {
+		$builder = new Sql\Builder();
+		$query = $this->get_matched_query( 0, $limit );
+		$id = new Sql\Select\Select( Sql\Value::table( $this->get_table_name() ), Sql\Value::column( $this->get_table_id() ) );
+
+		$query->add_where( new Sql\Where\Where_Integer( $id, '>', $after_id ) );
+		$query->add_where( new Sql\Where\Where_Integer( $id, '<=', $max_id ) );
+
+		return $builder->get_search( $query );
+	}
+
+	/**
+	 * Get the highest row ID in the source
+	 *
+	 * @return int|\WP_Error
+	 */
+	public function get_max_row_id() {
+		$sql = new Sql\Builder();
+
+		$query = new Sql\Query();
+		$query->add_select( new Sql\Select\Select( Sql\Value::table( $this->get_table_name() ), Sql\Value::safe_raw( 'COALESCE(MAX(' . $this->get_table_id() . '), 0)' ) ) );
+		$query->add_from( new Sql\From( Sql\Value::column( $this->get_table_name() ) ) );
+
+		return $sql->get_count( $query );
+	}
+
+	/**
+	 * Get the query for matched rows, in ID order
+	 *
+	 * @param int $offset Offset.
+	 * @param int $limit Limit.
+	 * @return Sql\Query
+	 */
+	private function get_matched_query( $offset, $limit ) {
 		$query = new Sql\Query();
 		$query->add_selects( $this->get_query_selects() );
 		$query->add_from( new Sql\From( Sql\Value::column( $this->get_table_name() ) ) );
@@ -274,7 +321,7 @@ abstract class Source {
 		// Add filters
 		$query->add_query( Filter\Filter::get_as_query( $this->filters, $this ) );
 
-		return $builder->get_search( $query );
+		return $query;
 	}
 
 	/**
@@ -329,6 +376,25 @@ abstract class Source {
 	 * @return bool|\WP_Error true on success, or \WP_Error on error
 	 */
 	abstract public function delete_row( $row_id );
+
+	/**
+	 * Can rows be deleted from this source?
+	 *
+	 * @return bool
+	 */
+	public function can_delete() {
+		return $this->get_schema()['delete'] ?? true;
+	}
+
+	/**
+	 * Get the error for a source that doesn't allow rows to be deleted
+	 *
+	 * @return WP_Error
+	 */
+	public function get_delete_error() {
+		/* translators: %s: name of data source */
+		return new WP_Error( 'searchregex_delete', sprintf( __( 'Search Regex cannot delete from "%s".', 'search-regex' ), $this->get_schema()['name'] ), [ 'status' => 400 ] );
+	}
 
 	/**
 	 * Returns database columns in SQL format
@@ -457,6 +523,106 @@ abstract class Source {
 		}
 
 		return $value;
+	}
+
+	/**
+	 * Add slashes to every string. The WordPress update functions expect slashed data, and remove a level of slashes.
+	 *
+	 * @param array<string, string|null|integer> $values Values to save.
+	 * @return array<string, string|null|integer>
+	 */
+	protected function add_slashes( array $values ) {
+		return array_map( fn( $value ) => is_string( $value ) ? wp_slash( $value ) : $value, $values );
+	}
+
+	/**
+	 * Check the current user is allowed to save a value that WordPress will not sanitize, such as meta data. Without
+	 * the `unfiltered_html` capability the value cannot contain HTML that could run a script.
+	 *
+	 * The value is rejected rather than sanitized, as sanitizing can corrupt structured data such as JSON. WP-CLI has
+	 * no current user, and is trusted.
+	 *
+	 * @param mixed $value Value.
+	 * @return true|WP_Error
+	 */
+	protected function check_html( $value ) {
+		if ( ! is_string( $value ) || get_current_user_id() === 0 || current_user_can( 'unfiltered_html' ) || $this->is_safe_html( $value ) ) {
+			return true;
+		}
+
+		return new WP_Error( 'searchregex_html', __( 'You do not have permission to save this HTML.', 'search-regex' ), [ 'status' => 403 ] );
+	}
+
+	/**
+	 * Determine if a value only contains HTML that is allowed in a post, with no scripts
+	 *
+	 * @param string $value Value.
+	 * @return bool
+	 */
+	private function is_safe_html( $value ) {
+		// JSON can hide HTML with escaping, and a page builder will decode it before output
+		$json = json_decode( $value, true );
+		if ( json_last_error() === JSON_ERROR_DEPTH ) {
+			return false;
+		}
+
+		if ( ( is_array( $json ) || is_string( $json ) ) && ! $this->is_safe_json( (array) $json ) ) {
+			return false;
+		}
+
+		if ( strpos( $value, '<' ) === false ) {
+			return true;
+		}
+
+		$allowed = wp_kses_allowed_html( 'post' );
+		unset( $allowed['object'] );  // Only allowed in a post for specific files
+		$uri_attributes = wp_kses_uri_attributes();
+
+		// An unfinished tag could be completed by whatever is output after it
+		$html = new WP_HTML_Tag_Processor( $value . '>' );
+
+		while ( $html->next_tag() ) {
+			if ( ! isset( $allowed[ strtolower( (string) $html->get_tag() ) ] ) ) {
+				return false;
+			}
+
+			foreach ( $html->get_attribute_names_with_prefix( '' ) ?? [] as $name ) {
+				if ( strpos( $name, 'on' ) === 0 ) {
+					return false;
+				}
+
+				$attribute = $html->get_attribute( $name );
+				if ( in_array( $name, $uri_attributes, true ) && is_string( $attribute ) && wp_kses_bad_protocol( $attribute, wp_allowed_protocols() ) !== $attribute ) {
+					return false;
+				}
+			}
+		}
+
+		return ! $html->paused_at_incomplete_token();
+	}
+
+	/**
+	 * Determine if every key and value in decoded JSON is safe
+	 *
+	 * @param array<mixed> $json Decoded JSON.
+	 * @return bool
+	 */
+	private function is_safe_json( array $json ) {
+		foreach ( $json as $key => $value ) {
+			if ( is_string( $key ) && ! $this->is_safe_html( $key ) ) {
+				return false;
+			}
+
+			if ( is_string( $value ) && ! $this->is_safe_html( $value ) ) {
+				return false;
+			}
+
+			if ( is_array( $value ) && ! $this->is_safe_json( $value ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

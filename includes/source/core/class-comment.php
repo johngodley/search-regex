@@ -6,6 +6,7 @@ use SearchRegex\Source;
 use SearchRegex\Search;
 use SearchRegex\Sql;
 use SearchRegex\Plugin;
+use WP_Error;
 
 /**
  * Source for comments
@@ -48,9 +49,9 @@ class Comment extends Source\Source {
 	}
 
 	public function get_row_columns( $row_id ) {
-		$meta = $this->get_meta( get_comment_meta( $row_id ) );
+		$meta = $this->get_meta( 'commentmeta', $row_id );
 		$row_columns = parent::get_row_columns( $row_id );
-		if ( $row_columns instanceof \WP_Error ) {
+		if ( $row_columns instanceof WP_Error ) {
 			return $row_columns;
 		}
 
@@ -61,13 +62,16 @@ class Comment extends Source\Source {
 		$comment = $this->get_columns_to_change( $changes );
 		$comment['comment_ID'] = $row_id;
 
+		$allowed = $this->check_meta( $changes );
+		if ( $allowed instanceof WP_Error ) {
+			return $allowed;
+		}
+
 		$this->process_meta( $row_id, 'comment', $changes );
 
 		if ( count( $comment ) > 1 ) {
 			// wp_update_comment expects slashes to be present, which are then removed
-			if ( isset( $comment['comment_content'] ) && is_string( $comment['comment_content'] ) ) {
-				$comment['comment_content'] = wp_slash( $comment['comment_content'] );
-			}
+			$comment = $this->add_slashes( $comment );
 
 			$this->log_save( 'comment', $comment );
 
@@ -81,7 +85,7 @@ class Comment extends Source\Source {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex', 'Failed to update comment.' );
+			return new WP_Error( 'searchregex', 'Failed to update comment.' );
 		}
 
 		return true;
@@ -95,7 +99,7 @@ class Comment extends Source\Source {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex_delete', 'Failed to delete comment', 401 );
+			return new WP_Error( 'searchregex_delete', 'Failed to delete comment', 401 );
 		}
 
 		return true;

@@ -129,7 +129,10 @@ class Preset_Route extends Api\Route {
 			return $this->get_forbidden_error();
 		}
 
-		$preset->create();
+		$created = $preset->create();
+		if ( $created instanceof WP_Error ) {
+			return $created;
+		}
 
 		return [
 			'current' => $preset->to_json(),
@@ -150,6 +153,9 @@ class Preset_Route extends Api\Route {
 		// This is an array if multiple files are uploaded
 		if ( is_string( $filename ) && is_uploaded_file( $filename ) ) {
 			$result = Search\Preset::import( $filename );
+			if ( $result instanceof WP_Error ) {
+				return $result;
+			}
 
 			if ( $result['imported'] > 0 ) {
 				return [
@@ -183,7 +189,10 @@ class Preset_Route extends Api\Route {
 				return $this->get_forbidden_error();
 			}
 
-			$preset->update( $params );
+			$updated = $preset->update( $params );
+			if ( $updated instanceof WP_Error ) {
+				return $updated;
+			}
 
 			return [
 				'current' => $preset->to_json(),

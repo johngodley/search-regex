@@ -12,8 +12,8 @@ use SearchRegex\Schema;
  *
  * @phpstan-type DateFilterItem array{
  *   column?: string,
- *   startValue?: string,
- *   endValue?: string,
+ *   startValue?: string|int,
+ *   endValue?: string|int,
  *   logic?: 'equals'|'notequals'|'greater'|'less'|'range'
  * }
  */
@@ -49,11 +49,11 @@ class Filter_Date extends Filter_Type {
 		parent::__construct( $item, $schema );
 
 		if ( isset( $item['startValue'] ) ) {
-			$this->start_value = strtotime( $item['startValue'] );
+			$this->start_value = $this->get_timestamp( $item['startValue'] );
 		}
 
 		if ( isset( $item['endValue'] ) ) {
-			$this->end_value = strtotime( $item['endValue'] );
+			$this->end_value = $this->get_timestamp( $item['endValue'] );
 		}
 
 		if ( isset( $item['logic'] ) && in_array( strtolower( $item['logic'] ), self::LOGIC, true ) ) {
@@ -61,11 +61,25 @@ class Filter_Date extends Filter_Type {
 		}
 	}
 
+	/**
+	 * Get a date as a timestamp
+	 *
+	 * @param mixed $date Date. Presets from before 3.6 contain timestamps.
+	 * @return int|false
+	 */
+	private function get_timestamp( $date ) {
+		if ( is_int( $date ) ) {
+			return $date;
+		}
+
+		return is_string( $date ) ? strtotime( $date ) : false;
+	}
+
 	public function to_json() {
 		return [
 			'column' => $this->schema->get_column(),
-			'startValue' => $this->start_value,
-			'endValue' => $this->end_value,
+			'startValue' => $this->start_value === false ? null : gmdate( 'c', $this->start_value ),
+			'endValue' => $this->end_value === false ? null : gmdate( 'c', $this->end_value ),
 			'logic' => $this->logic,
 		];
 	}

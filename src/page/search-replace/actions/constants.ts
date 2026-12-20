@@ -1,4 +1,6 @@
 import { __ } from '@wordpress/i18n';
+import { getSchema } from '../../../lib/search-utils';
+import type { Schema } from '../../../types/search';
 
 interface ExportOption {
 	value: string;
@@ -29,7 +31,11 @@ export function getExportOptions(): ExportOption[] {
 	];
 }
 
-export function getActions( _hasGlobalSearch: boolean, hasSingleSource: boolean ): Action[] {
+export function canDeleteSources( sources: string[], schema: Schema[] ): boolean {
+	return sources.every( ( source ) => getSchema( schema, source )?.delete !== false );
+}
+
+export function getActions( _hasGlobalSearch: boolean, hasSingleSource: boolean, canDelete: boolean ): Action[] {
 	return [
 		{
 			label: __( 'No action', 'search-regex' ),
@@ -56,6 +62,7 @@ export function getActions( _hasGlobalSearch: boolean, hasSingleSource: boolean 
 			label: __( 'Delete Matching Rows', 'search-regex' ),
 			value: 'delete',
 			desc: __( 'Delete matching rows.', 'search-regex' ),
+			disabled: ! canDelete,
 		},
 		{
 			label: __( 'Run Action', 'search-regex' ),

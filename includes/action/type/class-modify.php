@@ -129,12 +129,38 @@ class Modify extends Action\Action {
 	 * @return array<\SearchRegex\Search\Column>|WP_Error
 	 */
 	public function perform( $row_id, array $row, Source\Source $source, array $columns ) {
+		if ( $this->dynamic_column === null ) {
+			return $this->perform_columns( $row_id, $row, $source, $columns );
+		}
+
+		// Only listen while this action is running. A second listener would expand shortcodes in the replaced text
+		$callback = [ $this->dynamic_column, 'replace_text' ];
+		add_filter( 'searchregex_text', $callback, 10, 5 );
+
+		try {
+			return $this->perform_columns( $row_id, $row, $source, $columns );
+		} finally {
+			remove_filter( 'searchregex_text', $callback, 10 );
+		}
+	}
+
+	/**
+	 * Apply the column changes to a row
+	 *
+	 * @param int $row_id Row ID.
+	 * @param array<string, mixed> $row Row data.
+	 * @param Source\Source $source Source.
+	 * @param array<\SearchRegex\Search\Column> $columns Columns.
+	 * @return array<\SearchRegex\Search\Column>|WP_Error
+	 */
+	private function perform_columns( $row_id, array $row, Source\Source $source, array $columns ) {
 		foreach ( $columns as $pos => $column ) {
 			foreach ( $this->columns as $action_column ) {
 				if ( $source->is_type( $action_column->get_source_name() ) && $action_column->is_for_column( $column->get_column_id() ) ) {
 					$value = $action_column->get_row_data( $row );
 
-					if ( $value ) {
+					// An empty value, or 0, can still be changed
+					if ( $value !== false ) {
 						$result = $action_column->perform( $row_id, $value, $source, $column, $row, $this->should_save() );
 						if ( $result instanceof WP_Error ) {
 							return $result;

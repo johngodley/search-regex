@@ -3,6 +3,9 @@
 namespace SearchRegex\Api\Route;
 
 use SearchRegex\Api;
+use SearchRegex\Filter;
+use SearchRegex\Schema;
+use SearchRegex\Source;
 use WP_REST_Request;
 use WP_Error;
 
@@ -64,6 +67,11 @@ class Search_Route extends Api\Route {
 				'type' => 'boolean',
 				'default' => false,
 			],
+			'cursor' => [
+				'description' => 'When saving, the `progress.cursor` of the previous page',
+				'type' => 'string',
+				'default' => '',
+			],
 		];
 	}
 
@@ -97,9 +105,22 @@ class Search_Route extends Api\Route {
 	public function route_search( WP_REST_Request $request ) {
 		$params = $request->get_params();
 
+		$valid = Filter\Filter::validate( $params['filters'], new Schema\Schema( Source\Manager::get_schema( $params['source'] ) ) );
+		if ( $valid instanceof WP_Error ) {
+			return $valid;
+		}
+
+		if ( $params['save'] && $params['action'] === 'delete' ) {
+			foreach ( Source\Manager::get( $params['source'], [] ) as $source ) {
+				if ( ! $source->can_delete() ) {
+					return $source->get_delete_error();
+				}
+			}
+		}
+
 		[ $search, $action ] = $this->get_search_replace( $params );
 
-		$results = $search->get_search_results( $action, $params['page'], $params['perPage'], $params['limit'] );
+		$results = $search->get_search_results( $action, $params['page'], $params['perPage'], $params['limit'], $params['cursor'] );
 		if ( $results instanceof WP_Error ) {
 			return $results;
 		}

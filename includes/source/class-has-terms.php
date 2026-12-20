@@ -90,6 +90,8 @@ trait Has_Terms {
 		foreach ( $update['change'] as $change ) {
 			if ( $change->get_type() === Type\Add::TYPE_ADD ) {
 				$term_ids[] = intval( $change->get_value(), 10 );
+			} elseif ( $change->get_type() === Type\Replace::TYPE_REPLACE ) {
+				$term_ids[] = intval( $change->get_replacement(), 10 );
 			}
 		}
 

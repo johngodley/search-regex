@@ -108,7 +108,7 @@ class String_Value extends Modifier\Modifier {
 	 * @return array<int, string> Array of match positions
 	 */
 	public function get_replace_positions( $value ) {
-		if ( ! $this->search_value || $this->replace_value === null ) {
+		if ( $this->search_value === null || $this->search_value === '' || $this->replace_value === null ) {
 			return [];
 		}
 
@@ -191,25 +191,10 @@ class String_Value extends Modifier\Modifier {
 		);
 	}
 
-	/**
-	 * Determine if a search can be used as a pattern. A plain text search is always valid.
-	 *
-	 * @param string $search Search string.
-	 * @return bool
-	 */
-	private function is_valid_pattern( $search ) {
-		if ( ! $this->search_flags->is_regex() ) {
-			return true;
-		}
-
-		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- an invalid pattern raises a PHP warning
-		return @preg_match( Search\Text::get_pattern( $search, $this->search_flags ), '' ) !== false;
-	}
-
 	public function perform( $row_id, $row_value, Source\Source $source, Search\Column $column, array $raw, $save_mode ) {
 		if ( $this->operation === 'set' ) {
-			// Identical - just return value
-			if ( $this->replace_value === $row_value ) {
+			// Nothing to set, or identical - just return value. Setting an empty value needs an empty string
+			if ( $this->replace_value === null || $this->replace_value === $row_value ) {
 				return $column;
 			}
 
@@ -224,12 +209,12 @@ class String_Value extends Modifier\Modifier {
 			return $column;
 		}
 
-		if ( ! $this->search_value ) {
+		if ( $this->search_value === null || $this->search_value === '' ) {
 			return $column;
 		}
 
 		// An invalid pattern will fail for every row, so report it rather than silently change nothing
-		if ( ! $this->is_valid_pattern( $this->search_value ) ) {
+		if ( ! Search\Text::is_valid_pattern( $this->search_value, $this->search_flags ) ) {
 			return new WP_Error( 'rest_invalid_param', 'Invalid regular expression: ' . $this->search_value, [ 'status' => 400 ] );
 		}
 
@@ -261,7 +246,11 @@ class String_Value extends Modifier\Modifier {
 				return $column;
 			}
 
-			$replacements = $this->get_replace_positions( $row_value );
+			// Show what saving would write, with any shortcodes processed
+			$replacements = array_map(
+				fn( $replacement ) => apply_filters( 'searchregex_text', $replacement, $row_id, $row_value, $raw, $source->get_schema_item() ),
+				$this->get_replace_positions( $row_value )
+			);
 
 			$filter = new Filter\Type\Filter_String(
 				[

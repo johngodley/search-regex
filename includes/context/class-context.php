@@ -48,6 +48,26 @@ abstract class Context {
 	}
 
 	/**
+	 * Is the context for the same item of data as this context, whether or not either has been matched?
+	 *
+	 * @param Context $context Context to compare.
+	 * @return boolean
+	 */
+	public function is_same_item( Context $context ) {
+		return $this->is_equal( $context );
+	}
+
+	/**
+	 * Merge with another context for the same item. A match is kept over a non-match.
+	 *
+	 * @param Context $context Context to merge.
+	 * @return Context
+	 */
+	public function merge( Context $context ) {
+		return $this->is_matched() ? $this : $context;
+	}
+
+	/**
 	 * Has this been matched?
 	 *
 	 * @return boolean

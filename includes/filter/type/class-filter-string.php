@@ -76,6 +76,11 @@ class Filter_String extends Filter_Type {
 		return $this->logic && $this->has_value && parent::is_valid();
 	}
 
+	public function is_complete() {
+		// An invalid expression matches nothing, so "not contains" would match every row
+		return parent::is_complete() && Search\Text::is_valid_pattern( $this->value, $this->flags );
+	}
+
 	public function get_query() {
 		$query = new Sql\Query();
 		$select = new Sql\Select\Select_Column( $this->schema );
@@ -111,7 +116,7 @@ class Filter_String extends Filter_Type {
 	 * @return list<Context\Context>
 	 */
 	public function get_match( Source\Source $source, Action\Action $action, $logic, $original_value, $row_value, Search\Flags $flags, $replacements = [] ) {
-		if ( $original_value ) {
+		if ( $original_value !== '' ) {
 			$flag_copy = Search\Flags::copy( $flags );
 			$value = $original_value;
 
@@ -134,6 +139,12 @@ class Filter_String extends Filter_Type {
 
 			// Do we have a match?
 			$contexts = Search\Text::get_all( $value, $flag_copy, $replacements, $row_value );
+
+			// A failure, such as invalid UTF-8 in the row, is not the same as not containing the value
+			if ( count( $contexts ) === 0 && preg_last_error() !== PREG_NO_ERROR ) {
+				return $this->get_unmatched_context( $source, $row_value );
+			}
+
 			if ( count( $contexts ) > 0 ) {
 				if ( $logic === 'notcontains' || $logic === 'notequals' ) {
 					return $this->get_unmatched_context( $source, $row_value );

@@ -109,6 +109,13 @@ class MatchColumnTest extends TestCase {
 		$this->assertEquals( $contexts, $column->get_contexts() );
 	}
 
+	public function testSetContextsReplacesMatchCount() {
+		$column = new Search\Column( 'column', 'Label', [ new Context\Type\Matched( 'one' ), new Context\Type\Matched( 'two' ) ], [] );
+		$column->set_contexts( [ new Context\Type\Matched( 'three' ) ] );
+
+		$this->assertEquals( 1, $column->get_match_count() );
+	}
+
 	public function testMultipleMatchedContexts() {
 		$contexts = [
 			new Context\Type\Matched( 'match1' ),

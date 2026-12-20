@@ -81,7 +81,7 @@ class Global_Filter extends Filter {
 		return [
 			...$items,
 			...array_filter(
-				$this->items, fn( $item ) => $item->get_schema()->get_type() === $source->get_type()
+				$this->items, fn( $item ) => $item->get_schema()->get_source() === $source->get_type()
 			),
 		];
 	}

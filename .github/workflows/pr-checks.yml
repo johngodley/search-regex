@@ -212,6 +212,9 @@ jobs:
       - name: Run PHPUnit integration tests
         run: pnpm test:integration
 
+      - name: Run PHPUnit integration tests on multisite
+        run: pnpm test:integration:multisite
+
   test-js:
     name: JavaScript Tests
     runs-on: ubuntu-latest

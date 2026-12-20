@@ -123,6 +123,25 @@ abstract class Filter_Type {
 	}
 
 	/**
+	 * Does this filter have everything that was asked for? Unlike `is_valid()` this is false if any part of the filter
+	 * would be ignored.
+	 *
+	 * @return boolean
+	 */
+	public function is_complete() {
+		return $this->is_valid();
+	}
+
+	/**
+	 * Can the column have several values for a row, such as meta data or categories?
+	 *
+	 * @return boolean
+	 */
+	public function has_multiple_values() {
+		return false;
+	}
+
+	/**
 	 * Convert the filter to JSON
 	 *
 	 * @return array<string, mixed>

@@ -3,6 +3,7 @@ import { __ } from '@wordpress/i18n';
 import { ExternalLink } from '@wp-plugin-components';
 import { useDeleteRow } from '../../hooks/use-search';
 import { useSearchStore } from '../../stores/search-store';
+import { getSchema } from '../../lib/search-utils';
 import type { Result } from '../../types/search';
 
 interface ActionsProps {
@@ -17,6 +18,7 @@ function Actions( props: ActionsProps ): JSX.Element {
 
 	const results = useSearchStore( ( state ) => state.results );
 	const setResults = useSearchStore( ( state ) => state.setResults );
+	const schema = useSearchStore( ( state ) => state.schema );
 	const actionList: JSX.Element[] = [];
 	const actionMap: Record< string, string > = {
 		edit: __( 'Edit', 'search-regex' ),
@@ -60,11 +62,13 @@ function Actions( props: ActionsProps ): JSX.Element {
 		}
 	}
 
-	actionList.push(
-		<button key="delete" type="button" onClick={ onDelete } className="button-link">
-			{ __( 'Delete database row', 'search-regex' ) }
-		</button>
-	);
+	if ( getSchema( schema, sourceType )?.delete !== false ) {
+		actionList.push(
+			<button key="delete" type="button" onClick={ onDelete } className="button-link">
+				{ __( 'Delete database row', 'search-regex' ) }
+			</button>
+		);
+	}
 
 	return (
 		<div className="row-actions">

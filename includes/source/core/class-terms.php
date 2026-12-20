@@ -4,6 +4,7 @@ namespace SearchRegex\Source\Core;
 
 use SearchRegex\Source;
 use SearchRegex\Plugin;
+use WP_Error;
 
 /**
  * Term source
@@ -40,19 +41,20 @@ class Terms extends Source\Source {
 			) );
 
 			if ( $existing === null ) {
-				return new \WP_Error( 'searchregex', 'Term not found.' );
+				return new WP_Error( 'searchregex', 'Term not found.' );
 			}
 
+			// wp_update_term expects slashes to be present, which are then removed
 			if ( isset( $term['name'] ) ) {
-				$update['name'] = (string) $term['name'];
+				$update['name'] = wp_slash( (string) $term['name'] );
 			}
 
 			if ( isset( $term['slug'] ) ) {
-				$update['slug'] = (string) $term['slug'];
+				$update['slug'] = wp_slash( (string) $term['slug'] );
 			}
 
 			if ( isset( $term['description'] ) ) {
-				$update['description'] = (string) $term['description'];
+				$update['description'] = wp_slash( (string) $term['description'] );
 			}
 
 			$this->log_save( 'term', array_merge( [ 'term_id' => $row_id ], $term ) );
@@ -64,11 +66,15 @@ class Terms extends Source\Source {
 				$result = wp_update_term( $row_id, $existing->taxonomy, $update );
 			}
 
+			if ( $result instanceof WP_Error ) {
+				return $result;
+			}
+
 			if ( $result ) {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex', 'Failed to update term.' );
+			return new WP_Error( 'searchregex', 'Failed to update term.' );
 		}
 
 		return true;
@@ -83,7 +89,7 @@ class Terms extends Source\Source {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex_delete', 'Failed to delete term', 401 );
+			return new WP_Error( 'searchregex_delete', 'Failed to delete term', 401 );
 		}
 
 		return true;

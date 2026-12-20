@@ -44,6 +44,62 @@ class PresetPermissionsApiTest extends SearchRegex_Api_Test {
 		return $names;
 	}
 
+	public function testIncompleteFiltersCannotBroadenSavedPresets() {
+		$this->setNonce();
+		$before = Search\Preset::get_all();
+		$invalid = [
+			[ 'column' => 'post_date', 'logic' => 'less', 'startValue' => '' ],
+			[ 'column' => 'ID', 'logic' => 'greater', 'startValue' => '', 'endValue' => '' ],
+			[ 'column' => 'ID', 'logic' => 'greater', 'startValue' => 'cats' ],
+		];
+
+		foreach ( $invalid as $item ) {
+			$params = [
+				'name' => 'Delete',
+				'action' => 'delete',
+				'source' => [ 'posts' ],
+				'filters' => [
+					[ 'type' => 'posts', 'items' => [ [ 'column' => 'post_type', 'logic' => 'include', 'values' => [ 'post' ] ] ] ],
+					[ 'type' => 'posts', 'items' => [ $item ] ],
+				],
+			];
+
+			foreach ( [ 'preset', 'preset/id/' . $this->preset_ids['posts'] ] as $route ) {
+				$result = $this->callApi( $route, $params, 'POST' );
+				$this->assertSame( 400, $result->status, wp_json_encode( $result->data ) );
+				$this->assertSame( 'searchregex_filter', $result->data['code'] );
+			}
+		}
+
+		$this->assertSame( $before, Search\Preset::get_all() );
+	}
+
+	public function testImportKeepsOnlyCompleteFilters() {
+		$this->setNonce();
+		$file = wp_tempnam( 'presets.json' );
+		$preset = fn( $value ) => [
+			'name' => 'Filtered',
+			'search' => [
+				'source' => [ 'posts' ],
+				'filters' => [ [ 'type' => 'posts', 'items' => [ [ 'column' => 'ID', 'logic' => 'greater', 'startValue' => $value ] ] ] ],
+			],
+		];
+
+		try {
+			file_put_contents( $file, wp_json_encode( [ $preset( '' ) ] ) );
+			$this->assertWPError( Search\Preset::import( $file ) );
+
+			file_put_contents( $file, wp_json_encode( [ $preset( '' ), $preset( 0 ) ] ) );
+			$this->assertSame( [ 'imported' => 1, 'skipped' => 1 ], Search\Preset::import( $file ) );
+		} finally {
+			unlink( $file );
+		}
+
+		$imported = wp_list_filter( Search\Preset::get_all(), [ 'name' => 'Filtered' ] );
+		$this->assertCount( 1, $imported );
+		$this->assertSame( 0, reset( $imported )['search']['filters'][0]['items'][0]['startValue'] );
+	}
+
 	public function testAdministratorSeesAllPresets() {
 		$this->setNonce();
 
@@ -164,7 +220,7 @@ class PresetPermissionsApiTest extends SearchRegex_Api_Test {
 	}
 
 	public function testAdministratorImportSkipsNothing() {
-		$this->setNonce();
+		$this->setNetworkAdmin();
 
 		$file = wp_tempnam( 'presets.json' );
 		file_put_contents( $file, wp_json_encode( [ [ 'name' => 'Imported options', 'search' => [ 'source' => [ 'options' ] ] ] ] ) );
