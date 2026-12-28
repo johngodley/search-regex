@@ -25,14 +25,19 @@ export default function ModifyDate( { disabled, item, onChange, fixOperation }: 
 					value={ operation }
 					disabled={ disabled }
 					onChange={ ( newOperation ) =>
-						onChange( { operation: newOperation as 'set' | 'increment' | 'decrement', unit: 'second' } )
+						// A date and an amount are not interchangeable, so start again
+						onChange( {
+							operation: newOperation as 'set' | 'increment' | 'decrement',
+							unit: 'second',
+							value: '',
+						} )
 					}
 				/>
 			) }
 
 			{ ( operation === 'set' || operation === '' ) && (
 				<DatePicker
-					selected={ typeof value === 'string' ? new Date( value ) : value }
+					selected={ value ? new Date( value ) : null }
 					onChange={ ( date ) => onChange( { value: date || '' } ) }
 					showTimeSelect
 					dateFormat="MMMM d, yyyy hh:mm"

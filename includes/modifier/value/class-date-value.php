@@ -54,7 +54,8 @@ class Date_Value extends Modifier\Modifier {
 				// Anything that isn't a date changes nothing, rather than setting the date to 1970
 				$this->value = $timestamp !== false ? $timestamp : null;
 			} else {
-				$this->value = intval( $option['value'], 10 );
+				// A date left over from 'set' must not be read as a number
+				$this->value = is_numeric( $option['value'] ) ? intval( $option['value'], 10 ) : null;
 			}
 		}
 

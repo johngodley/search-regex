@@ -90,6 +90,19 @@ class ModifierDateTest extends TestCase {
 		}
 	}
 
+	public static function provide_bad_amounts() {
+		return [ [ '' ], [ '2026-12-28T10:00:00.000Z' ] ];
+	}
+
+	/**
+	 * @dataProvider provide_bad_amounts
+	 */
+	public function testIncrementNeedsANumber( $value ) {
+		$modifier = $this->getModifier( [ 'operation' => 'increment', 'value' => $value ] );
+
+		$this->assertNull( $modifier->to_json()['value'] );
+	}
+
 	public function testBadOperationDefaultsToSet() {
 		$modifier = $this->getModifier( [ 'operation' => 'invalid' ] );
 		$json = $modifier->to_json();

@@ -114,29 +114,36 @@ class Member_Value extends Modifier\Modifier {
 	}
 
 	/**
-	 * Split the column values into those to keep, and those to remove
+	 * Get the values a column has in the database, and the values it has after any earlier changes
 	 *
-	 * @param array<string|int> $action_values Values to check for.
-	 * @param array<string|int> $column_values Values to check against.
-	 * @return array{array<string|int>, array<string|int>}
+	 * @param Search\Column $column Column.
+	 * @return array{list<string|int>, list<string|int>} Original and current values
 	 */
-	private function get_exclude( $action_values, $column_values ) {
-		// Remove any that we're excluding
-		$same = array_diff( $column_values, $action_values );
-		$delete = array_intersect( $column_values, $action_values );
+	private function get_column_values( Search\Column $column ) {
+		$original = [];
+		$current = [];
 
-		return [ $same, $delete ];
-	}
+		foreach ( $column->get_contexts() as $context ) {
+			if ( ! $context instanceof Context\Type\Value ) {
+				continue;
+			}
 
-	/**
-	 * Get all values that we are  matching
-	 *
-	 * @param array<string|integer> $action_values Values to check for.
-	 * @param array<string|integer> $column_values Values to check against.
-	 * @return array<string|integer>
-	 */
-	private function get_include( $action_values, $column_values ) {
-		return array_diff( $action_values, $column_values );
+			$value = $this->get_value( $context->get_value() );
+
+			if ( ! $context instanceof Context\Type\Add ) {
+				$original[] = $value;
+			}
+
+			if ( $context instanceof Context\Type\Replace ) {
+				$current[] = $this->get_value( (string) $context->get_replacement() );
+			} elseif ( ! $context instanceof Context\Type\Delete ) {
+				$current[] = $value;
+			}
+		}
+
+		$has_value = fn( $value ) => $value !== '' && $value !== '0';
+
+		return [ array_values( array_filter( $original, $has_value ) ), array_values( array_filter( $current, $has_value ) ) ];
 	}
 
 	public function perform( $row_id, $row_value, Source\Source $source, Search\Column $column, array $raw, $save_mode ) {
@@ -145,23 +152,24 @@ class Member_Value extends Modifier\Modifier {
 		}
 
 		$action_values = $this->values;
-		$column_values = array_map(
-			fn( $context ) => $this->get_value( $context instanceof Context\Type\Value ? $context->get_value() : '' ),
-			$column->get_contexts()
-		);
-		$column_values = array_values( array_filter( $column_values, fn( $v ) => $v !== '' && $v !== '0' ) );
+		[ $original, $current ] = $this->get_column_values( $column );
+
+		// The values the column should end up with
+		if ( $this->operation === 'exclude' ) {
+			$final = array_diff( $current, $action_values );
+		} elseif ( $this->operation === 'include' ) {
+			$final = [ ...$current, ...array_values( array_diff( $action_values, $current ) ) ];
+		} else {
+			$final = $action_values;
+		}
 
 		// Now create a set of arrays for members that are the same, added, deleted, and updated
-		$same = $column_values;
-		$add = [];
-		$delete = [];
+		$same = array_intersect( $final, $original );
+		$delete = array_values( array_diff( $original, $final ) );
+		$add = array_diff( $final, $original );
 		$updated = [];
 
 		if ( $this->operation === 'replace' ) {
-			$same = array_intersect( $action_values, $column_values );
-			$delete = array_values( array_diff( $column_values, $action_values ) );
-			$add = array_diff( $action_values, $column_values );
-
 			// Which one of the 'deletes' can 'replace' an 'add'
 			foreach ( $add as $pos => $value ) {
 				if ( count( $delete ) > 0 ) {
@@ -176,10 +184,6 @@ class Member_Value extends Modifier\Modifier {
 			}
 
 			$add = array_values( $add );
-		} elseif ( $this->operation === 'exclude' ) {
-			[$same, $delete] = $this->get_exclude( $action_values, $column_values );
-		} elseif ( $this->operation === 'include' ) {
-			$add = $this->get_include( $action_values, $column_values );
 		}
 
 		// Replace existing contexts with the new ones

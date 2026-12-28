@@ -508,6 +508,72 @@ class ModifyMatchesTest extends SearchRegex_Api_Test {
 		$this->assertSame( $expected, $this->get_meta( $this->post_id ) );
 	}
 
+	private function modify_all( array $changes ) {
+		$options = array_map( fn( $change ) => array_merge( [ 'source' => 'posts' ], $change ), $changes );
+		$result = $this->callApi( 'search', [ 'source' => [ 'posts' ], 'action' => 'modify', 'actionOption' => $options, 'save' => true, 'searchPhrase' => 'zebra' ], 'POST' );
+		$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertArrayNotHasKey( 'errors', $result->data );
+		wp_cache_flush();
+	}
+
+	public function testEveryMetaChangeIsMade() {
+		add_post_meta( $this->post_id, 'colour', 'red' );
+		add_post_meta( $this->post_id, 'size', 'big' );
+
+		$this->modify_all(
+			[
+				[ 'column' => 'meta', 'operation' => 'add', 'key' => 'new', 'value' => 'one' ],
+				[ 'column' => 'meta', 'operation' => 'remove', 'key' => 'size' ],
+				[ 'column' => 'meta', 'operation' => 'add', 'key' => 'colour', 'value' => 'blue' ],
+				[ 'column' => 'meta', 'operation' => 'add', 'key' => 'temporary', 'value' => 'x' ],
+				[ 'column' => 'meta', 'operation' => 'remove', 'key' => 'temporary' ],
+			]
+		);
+
+		$this->assertEquals( [ 'colour' => [ 'blue' ], 'new' => [ 'one' ] ], $this->get_meta( $this->post_id ) );
+	}
+
+	public function testMetaRemovedAndAddedAgainHasTheNewValue() {
+		add_post_meta( $this->post_id, 'colour', 'red' );
+
+		$this->modify_all(
+			[
+				[ 'column' => 'meta', 'operation' => 'remove', 'key' => 'colour' ],
+				[ 'column' => 'meta', 'operation' => 'add', 'key' => 'colour', 'value' => 'blue' ],
+			]
+		);
+
+		$this->assertSame( [ 'colour' => [ 'blue' ] ], $this->get_meta( $this->post_id ) );
+	}
+
+	public function testEveryCategoryChangeIsMade() {
+		$one = $this->factory->category->create();
+		$two = $this->factory->category->create();
+		$three = $this->factory->category->create();
+		wp_set_post_categories( $this->post_id, [ $one, $two ] );
+
+		$this->modify_all(
+			[
+				[ 'column' => 'category', 'operation' => 'exclude', 'values' => [ $one ] ],
+				[ 'column' => 'category', 'operation' => 'include', 'values' => [ $three ] ],
+			]
+		);
+
+		$this->assertEqualsCanonicalizing( [ $two, $three ], wp_get_post_categories( $this->post_id ) );
+	}
+
+	public function testMissingCategoryRemovesNothing() {
+		$one = $this->factory->category->create();
+		wp_set_post_categories( $this->post_id, [ $one ] );
+
+		$result = $this->callApi( 'search', [ 'source' => [ 'posts' ], 'action' => 'modify', 'actionOption' => [ [ 'source' => 'posts', 'column' => 'category', 'operation' => 'replace', 'values' => [ 999999 ] ] ], 'save' => true, 'searchPhrase' => 'zebra' ], 'POST' );
+		wp_cache_flush();
+
+		$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( [ $this->post_id ], array_column( $result->data['errors'], 'row_id' ) );
+		$this->assertSame( [ $one ], wp_get_post_categories( $this->post_id ) );
+	}
+
 	public function testRowEditorCannotSaveSerialized() {
 		$this->add_meta( $this->post_id );
 		$before = $this->get_meta( $this->post_id );

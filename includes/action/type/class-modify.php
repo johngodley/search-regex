@@ -180,9 +180,13 @@ class Modify extends Action\Action {
 						}
 
 						$columns[ $pos ] = $result;
+						$column = $result;
 					}
 
-					break;
+					// Meta data, categories, and tags can be changed more than once, such as adding one and removing another
+					if ( ! $action_column instanceof Modifier\Value\Key_Value && ! $action_column instanceof Modifier\Value\Member_Value ) {
+						break;
+					}
 				}
 			}
 		}

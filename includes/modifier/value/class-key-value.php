@@ -155,13 +155,22 @@ class Key_Value extends Modifier\Modifier {
 		$found = false;
 
 		foreach ( $contexts as $context ) {
-			if ( $context instanceof Context\Type\Pair && ( $context->get_stored_key() ?? $this->get_text( $context->get_key() ) ) === $key ) {
+			// A pair removed by an earlier change no longer has this key
+			if ( $context instanceof Context\Type\Pair && ! $context->get_key() instanceof Context\Type\Delete && ( $context->get_stored_key() ?? $this->get_text( $context->get_key() ) ) === $key ) {
 				$found = true;
 
 				if ( $this->operation === 'remove' ) {
+					// A pair added by an earlier change was never saved, so just forget it
+					if ( $context->get_key() instanceof Context\Type\Add ) {
+						continue;
+					}
+
 					$context = $this->get_deleted( $context );
-				} elseif ( ( $context->get_stored_value() ?? $this->get_text( $context->get_value() ) ) !== $this->value ) {
-					$context = new Context\Type\Pair( $context->get_key(), $this->get_replaced( $context->get_value(), $this->value ), $context->get_id() );
+				} elseif ( $this->get_current_value( $context ) !== $this->value ) {
+					$value = $context->get_key() instanceof Context\Type\Add
+						? new Context\Type\Add( $this->value )
+						: $this->get_replaced( $context->get_value(), $this->value );
+					$context = new Context\Type\Pair( $context->get_key(), $value, $context->get_id(), $context->get_stored_key(), $context->get_stored_value() );
 				}
 			}
 
@@ -173,6 +182,22 @@ class Key_Value extends Modifier\Modifier {
 		}
 
 		return $changed;
+	}
+
+	/**
+	 * Get the value of a pair, including any earlier change to it
+	 *
+	 * @param Context\Type\Pair $pair Pair.
+	 * @return string
+	 */
+	private function get_current_value( Context\Type\Pair $pair ) {
+		$value = $pair->get_value();
+
+		if ( $value instanceof Context\Type\Replace ) {
+			return (string) $value->get_replacement();
+		}
+
+		return $pair->get_stored_value() ?? $this->get_text( $value );
 	}
 
 	/**

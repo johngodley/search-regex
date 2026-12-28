@@ -601,6 +601,22 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		$this->assertNotNull( get_post( $id ) );
 	}
 
+	public function testHookThatChangesTheRowsIsRunForAllOfThem() {
+		$this->create_posts( 60, 'zebra' );
+		$called = 0;
+		add_action(
+			'sr_delete_hook', function ( $row, $row_id ) use ( &$called ) {
+				$called++;
+				wp_delete_post( $row_id, true );
+			}, 10, 2
+		);
+
+		$this->save_all( [ 'action' => 'action', 'actionOption' => [ 'hook' => 'sr_delete_hook' ], 'searchPhrase' => 'zebra' ] );
+
+		$this->assertSame( 60, $called );
+		$this->assertSame( 0, $this->count_posts( 'zebra' ) );
+	}
+
 	public function testAdministratorCanChangeCustomizerData() {
 		$this->setNetworkAdmin();
 		$id = $this->factory->post->create( [ 'post_status' => 'draft', 'post_type' => 'customize_changeset', 'post_content' => '{}', 'post_title' => 'before' ] );

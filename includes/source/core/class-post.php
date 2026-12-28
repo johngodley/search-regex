@@ -117,6 +117,11 @@ class Post extends Source\Source {
 			return $allowed;
 		}
 
+		$allowed = $this->check_terms( $changes );
+		if ( $allowed instanceof WP_Error ) {
+			return $allowed;
+		}
+
 		$this->process_meta( $row_id, 'post', $changes );
 		$this->process_terms( $row_id, 'post', $changes );
 

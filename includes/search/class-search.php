@@ -89,7 +89,7 @@ class Search {
 			return $result;
 		}
 
-		if ( $action->should_save() ) {
+		if ( $action->changes_rows() ) {
 			return $this->save_page( $action, $totals, $offset, $per_page, $cursor );
 		}
 
