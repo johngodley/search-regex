@@ -38,10 +38,14 @@ export interface SearchRegexi10n {
  * This is injected by WordPress via wp_localize_script
  */
 declare global {
-	// eslint-disable-next-line no-var
 	var SearchRegexi10n: SearchRegexi10n;
-	// eslint-disable-next-line no-var
+
 	var SEARCHREGEX_VERSION: string;
+
+	interface Window {
+		// Read by the shared page router in wp-plugin-lib. Never set by this plugin
+		Redirectioni10n?: { caps?: { pages?: string[] } };
+	}
 }
 
 export {};

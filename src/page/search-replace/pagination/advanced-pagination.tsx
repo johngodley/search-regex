@@ -133,17 +133,13 @@ export default function AdvancedPagination( props: AdvancedPaginationProps ) {
 						new Intl.NumberFormat( SearchRegexi10n.locale ).format( total )
 					) }
 					&nbsp;&mdash;&nbsp;
-					{
-						/* eslint-disable camelcase */
-						sprintf(
-							/* translators: %(searched)s: number of rows matched */
-							__( 'matched rows = %(searched)s', 'search-regex' ),
-							{
-								searched: new Intl.NumberFormat( SearchRegexi10n.locale ).format( totals.matched_rows ),
-							}
-						)
-						/* eslint-enable camelcase */
-					}
+					{ sprintf(
+						/* translators: %(searched)s: number of rows matched */
+						__( 'matched rows = %(searched)s', 'search-regex' ),
+						{
+							searched: new Intl.NumberFormat( SearchRegexi10n.locale ).format( totals.matched_rows ),
+						}
+					) }
 				</div>
 			) }
 			<div className="pagination-links">

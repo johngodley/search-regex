@@ -13,6 +13,11 @@ class Admin {
 	private static ?Admin $instance = null;
 
 	/**
+	 * Admin menu page slug
+	 */
+	private const PAGE_SLUG = 'search-regex.php';
+
+	/**
 	 * Initialize the object
 	 *
 	 * @return Admin
@@ -71,7 +76,7 @@ class Admin {
 	 * @return string
 	 */
 	private function get_plugin_url() {
-		return admin_url( 'tools.php?page=' . basename( SEARCHREGEX_FILE ) );
+		return admin_url( 'tools.php?page=' . self::PAGE_SLUG );
 	}
 
 	/**
@@ -150,7 +155,7 @@ class Admin {
 		$major_version = implode( '.', array_slice( explode( '.', SEARCHREGEX_VERSION ), 0, 2 ) );
 
 		// phpcs:ignore
-		if ( isset( $_GET['page'] ) && $_GET['page'] === 'search-regex.php' && strpos( SEARCHREGEX_VERSION, '-beta' ) === false ) {
+		if ( isset( $_GET['page'] ) && $_GET['page'] === self::PAGE_SLUG && strpos( SEARCHREGEX_VERSION, '-beta' ) === false ) {
 			$is_new = $settings->is_new_version( $major_version );
 		}
 
@@ -340,7 +345,7 @@ class Admin {
 	 */
 	public function admin_menu() {
 		$access = Plugin\Capabilities::get_menu_capability();
-		$hook = add_management_page( 'Search Regex', 'Search Regex', $access, basename( SEARCHREGEX_FILE ), [ $this, 'admin_screen' ] );
+		$hook = add_management_page( 'Search Regex', 'Search Regex', $access, self::PAGE_SLUG, [ $this, 'admin_screen' ] );
 		if ( $hook ) {
 			add_action( 'load-' . $hook, [ $this, 'searchregex_head' ] );
 		}
@@ -542,4 +547,4 @@ class Admin {
 }
 
 register_activation_hook( SEARCHREGEX_FILE, [ Admin::class, 'plugin_activated' ] );
-add_action( 'init', [ Admin::class, 'init' ] ); // @phpstan-ignore return.void
+add_action( 'init', [ Admin::class, 'init' ] ); // @phpstan-ignore phpstanWP.hookCallback.actionReturnValue

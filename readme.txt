@@ -2,7 +2,7 @@
 Contributors: johnny5
 Donate link: http://searchregex.com/donation/
 Tags: search, replace, regex, regular expression, database
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 3.5.1
 License: GPLv3
 
@@ -24,7 +24,7 @@ Search filters can be created to match any column of any WordPress table. For ex
 
 Search Regex handles small and large sites.
 
-Search Regex has been tested with PHP from 7.4 to 8.4.
+Search Regex has been tested with PHP from 7.4 to 8.6.
 
 == What can I search? ==
 

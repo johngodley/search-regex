@@ -146,7 +146,6 @@ class Search_Regex_CLI {
 
 			if ( is_wp_error( $results ) ) {
 				WP_CLI::error( $results->get_error_message() );
-				return;
 			}
 
 			$result_data = $action->get_results( $results );
@@ -394,7 +393,6 @@ class Search_Regex_CLI {
 
 			if ( is_wp_error( $results ) ) {
 				WP_CLI::error( $results->get_error_message() );
-				return;
 			}
 
 			$result_data = $action->get_results( $results );

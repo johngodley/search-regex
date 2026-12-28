@@ -145,10 +145,11 @@ class Preset_Route extends Api\Route {
 	 */
 	public function route_import( WP_REST_Request $request ) {
 		$upload = $request->get_file_params();
-		$upload = $upload['file'] ?? false;
+		$filename = $upload['file']['tmp_name'] ?? null;
 
-		if ( $upload && is_uploaded_file( $upload['tmp_name'] ) ) {
-			$result = Search\Preset::import( $upload['tmp_name'] );
+		// This is an array if multiple files are uploaded
+		if ( is_string( $filename ) && is_uploaded_file( $filename ) ) {
+			$result = Search\Preset::import( $filename );
 
 			if ( $result['imported'] > 0 ) {
 				return [

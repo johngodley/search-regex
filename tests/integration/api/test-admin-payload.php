@@ -13,7 +13,9 @@ class SearchRegexAdminPayloadTest extends SearchRegex_Api_Test {
 
 		// Settings are a singleton, so reset it to pick up the deleted option
 		$instance = new ReflectionProperty( Plugin\Plugin_Settings::class, 'instance' );
-		$instance->setAccessible( true );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$instance->setAccessible( true );
+		}
 		$instance->setValue( null, null );
 
 		( new Search\Preset( [ 'name' => 'Posts', 'source' => [ 'posts' ] ] ) )->create();

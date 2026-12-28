@@ -12,7 +12,7 @@ class ModifierStringTest extends TestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 
-		require_once PLUGIN_PATH . '/search-regex-loader.php';
+		require_once PLUGIN_PATH . '/search-regex.php';
 	}
 
 	private function getModifier( array $options ): Modifier\Value\String_Value {
