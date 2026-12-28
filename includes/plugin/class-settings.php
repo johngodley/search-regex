@@ -69,6 +69,8 @@ class Settings extends Plugin_Settings {
 			// When startupMode is "preset" this contains the preset ID.
 			'startupPreset' => '',
 			'update_notice' => 0,
+			// Allow AI agents to replace data, using the WordPress Abilities API. Agents are read-only without this.
+			'agentReplace'  => false,
 		];
 
 		return \apply_filters( 'searchregex_default_options', $defaults );
@@ -308,6 +310,25 @@ class Settings extends Plugin_Settings {
 	 */
 	public function get_delegated_json() {
 		return array_intersect_key( $this->get_as_json(), array_flip( [ 'support', 'rest_api', 'startupMode', 'startupPreset', 'defaultPreset' ] ) );
+	}
+
+	/**
+	 * Set whether agents can replace data
+	 *
+	 * @param bool $enabled Enabled.
+	 * @return void
+	 */
+	public function set_agent_replace( bool $enabled ) {
+		$this->settings['agentReplace'] = $enabled;
+	}
+
+	/**
+	 * Can agents replace data? Without this they can only search and preview.
+	 *
+	 * @return bool
+	 */
+	public function can_agent_replace() {
+		return $this->get( 'agentReplace' ) === true;
 	}
 
 	/**

@@ -63,6 +63,12 @@ Custom shortcodes are supported that allow dynamic data to be included:
 - Insert data from other columns. For example, insert the category into the title
 - Transform existing data. For example, convert case, change underscores to dashes.
 
+== AI agents ==
+
+On WordPress 6.9 and later, Search Regex provides abilities that AI agents can use, for example through the MCP Adapter plugin. Agents can list the sources, search, and preview a replacement. They have the same access as the user they are connected as.
+
+Agents can't change anything unless an administrator enables 'Allow AI agents to replace data' in the options. When enabled, an agent must say how many rows it expects to change, and nothing is replaced if more rows match.
+
 == Example uses ==
 
 Some ideas for potential uses:
@@ -132,6 +138,8 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 == Changelog ==
 
 = 3.6.0 - December 2026 =
+* Add abilities so AI agents can search and preview replacements (WordPress 6.9+)
+* Add an option to let AI agents replace data, which is off by default
 * Users can no longer be deleted, as this also deletes everything they have written
 * Various improvements to capabilities
 * Fix bulk actions changing too many or too few rows
