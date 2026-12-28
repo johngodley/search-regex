@@ -188,12 +188,19 @@ function ReplaceProgress(): JSX.Element {
 					// Keep status as IN_PROGRESS if more pages, otherwise complete
 					const hasMorePages = data.progress.next !== false;
 					setStatus( hasMorePages ? STATUS_IN_PROGRESS : data.status ?? STATUS_COMPLETE );
+					if ( ! hasMorePages ) {
+						setCanCancel( false );
+					}
 
 					// Increment request count to trigger next iteration
 					setRequestCount( ( prev ) => prev + 1 );
 				},
 				onError: () => {
+					// This component is removed on failure, so it must unlock the form now
 					setStatus( STATUS_FAILED );
+					setIsSaving( false );
+					setCanCancel( false );
+					setReplaceAll( false );
 				},
 			}
 		);
@@ -214,15 +221,6 @@ function ReplaceProgress(): JSX.Element {
 	const hasMorePages = progress.next !== false;
 	const canLoad = hasMorePages && status === STATUS_IN_PROGRESS && requestCount > 0;
 	const perPageValue = search.perPage ?? 200;
-
-	// Clean up flags when operation fails (not on success - let user click Finished button)
-	useEffect( () => {
-		if ( status === STATUS_FAILED ) {
-			setIsSaving( false );
-			setCanCancel( false );
-			setReplaceAll( false );
-		}
-	}, [ status, setIsSaving, setCanCancel, setReplaceAll ] );
 
 	// Handle export when operation completes - use a ref to ensure it only fires once per run.
 	// Reset the ref when exportData is cleared (i.e. a new export operation starts) so that

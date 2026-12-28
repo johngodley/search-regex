@@ -143,6 +143,9 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 * Fix switching tabs during a bulk action repeating some of the changes
 * Fix only the first change being made when changing meta data, categories, or tags twice
 * Fix 'Run Action' skipping rows when the hook changes what matches
+* Fix a cancelled search replacing the progress of a later action
+* Fix the form staying locked, or showing 'Cancel', after a bulk action has ended
+* Fix WP-CLI '--limit' counting rows that cannot be replaced
 * Fix a meta value in the row editor no longer overwrites other values with the same key
 * Fix error when saving settings before dismissing the version notice
 * Fix progress not showing when an action finishes in one request

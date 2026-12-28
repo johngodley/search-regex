@@ -30,6 +30,7 @@ function SearchReplace() {
 	const setSearchDirection = useSearchStore( ( state ) => state.setSearchDirection );
 	const setCumulativeMatchedRows = useSearchStore( ( state ) => state.setCumulativeMatchedRows );
 	const updateSearchUrl = useSearchStore( ( state ) => state.updateSearchUrl );
+	const setRunningSearch = useSearchStore( ( state ) => state.setRunningSearch );
 
 	const searchMutation = useSearch();
 
@@ -51,15 +52,24 @@ function SearchReplace() {
 
 		setStatus( STATUS_IN_PROGRESS );
 
+		// A new object, so it identifies this run
+		const payload = { ...searchValues };
+		setRunningSearch( payload );
+		// False once cancelled, or something else has been started
+		const isCurrent = () => useSearchStore.getState().runningSearch === payload;
+
 		// Perform search
 		searchMutation.mutate(
 			{
-				...searchValues,
+				...payload,
 				page: 0,
 				searchDirection: searchDirection || SEARCH_FORWARD,
 			},
 			{
 				onSuccess: ( data ) => {
+					if ( ! isCurrent() ) {
+						return;
+					}
 					// ✨ Data is already validated by Zod in useSearch hook
 					// Convert API results (number row_id) to Result[] (string row_id)
 					setResults( convertToResults( data.results ) );
@@ -70,6 +80,10 @@ function SearchReplace() {
 					setCanCancel( false );
 				},
 				onError: () => {
+					if ( ! isCurrent() ) {
+						return;
+					}
+
 					setStatus( STATUS_FAILED );
 					setShowLoading( false );
 					setCanCancel( false );

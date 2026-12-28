@@ -44,6 +44,78 @@ describe( 'Performing an action over several requests', () => {
 	} );
 } );
 
+describe( 'Ending a bulk action', () => {
+	const response = ( next: number | false, rows = 25 ) => ( {
+		results: [],
+		totals: { matched_rows: 30, rows: 30 },
+		progress: { current: 0, rows, next, previous: false },
+	} );
+
+	function start() {
+		useSearchStore.getState().clearResults();
+		useSearchStore.getState().setReplaceAll( false );
+		useSearchStore.getState().setIsSaving( false );
+		useSearchStore.getState().setCanCancel( false );
+		useSearchStore.getState().setMode( 'advanced' );
+		useSearchStore.getState().setSearch( { searchPhrase: 'cat', replacement: 'dog', action: 'replace' } );
+
+		render(
+			<QueryClientProvider client={ new QueryClient() }>
+				<SearchReplace />
+			</QueryClientProvider>
+		);
+	}
+
+	it( 'removes Cancel after the last of several requests', async () => {
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockResolvedValueOnce( response( 25 ) )
+			.mockResolvedValueOnce( response( false, 5 ) );
+		start();
+		fireEvent.click( getButton( 'Replace All' ) );
+
+		await waitFor( () => expect( useSearchStore.getState().status ).toBe( STATUS_COMPLETE ), { timeout: 3000 } );
+		expect( screen.queryByRole( 'button', { name: 'Cancel' } ) ).toBeNull();
+		fireEvent.click( getButton( 'Finished!' ) );
+	} );
+
+	it( 'unlocks the form when a later request fails', async () => {
+		// Errors are also written to the console
+		const log = jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockResolvedValueOnce( response( 25 ) )
+			.mockRejectedValueOnce( new Error( 'no' ) );
+		start();
+		fireEvent.click( getButton( 'Replace All' ) );
+
+		await waitFor( () => expect( jest.mocked( apiFetch ) ).toHaveBeenCalledTimes( 2 ), { timeout: 3000 } );
+		await waitFor( () => expect( getButton( 'Search' ).disabled ).toBe( false ) );
+		expect( screen.queryByRole( 'button', { name: 'Cancel' } ) ).toBeNull();
+		log.mockRestore();
+	} );
+
+	it( 'ignores a cancelled search that replies during a replace', async () => {
+		const answers: Array< ( value: unknown ) => void > = [];
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockImplementation( () => new Promise( ( resolve ) => answers.push( resolve ) ) );
+		start();
+
+		fireEvent.click( getButton( 'Search' ) );
+		await waitFor( () => expect( answers ).toHaveLength( 1 ) );
+		fireEvent.click( getButton( 'Cancel' ) );
+		fireEvent.click( getButton( 'Replace All' ) );
+		await waitFor( () => expect( answers ).toHaveLength( 2 ) );
+		await act( async () => answers[ 0 ]!( response( false ) ) );
+
+		expect( useSearchStore.getState().status ).not.toBe( STATUS_COMPLETE );
+		expect( screen.queryByRole( 'button', { name: 'Finished!' } ) ).toBeNull();
+		expect( screen.queryByRole( 'button', { name: 'Cancel' } ) ).not.toBeNull();
+		fireEvent.click( getButton( 'Cancel' ) );
+	} );
+} );
+
 describe( 'Rows that cannot be saved', () => {
 	it( 'are listed from every request', async () => {
 		const page = ( rowId: number, progress: object ) => ( {

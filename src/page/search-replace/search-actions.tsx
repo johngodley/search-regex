@@ -74,6 +74,7 @@ function SearchActions() {
 	const setCanCancel = useSearchStore( ( state ) => state.setCanCancel );
 	const setReplaceAll = useSearchStore( ( state ) => state.setReplaceAll );
 	const setRunningSearch = useSearchStore( ( state ) => state.setRunningSearch );
+	const setShowLoading = useSearchStore( ( state ) => state.setShowLoading );
 	const mode = useSearchStore( ( state ) => state.mode );
 
 	const { action: rawAction = '', actionOption = {}, replacement = null } = search;
@@ -153,6 +154,9 @@ function SearchActions() {
 	};
 
 	const handleCancel = () => {
+		// Any reply still to come belongs to nothing
+		setRunningSearch( null );
+		setShowLoading( false );
 		setCanCancel( false );
 		setIsSaving( false );
 		setReplaceAll( false );

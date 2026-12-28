@@ -2,7 +2,6 @@
 
 namespace SearchRegex\Cli;
 
-use SearchRegex\Context;
 use SearchRegex\Source;
 use SearchRegex\Search;
 use WP_CLI;
@@ -332,24 +331,32 @@ class Search_Regex_CLI {
 
 		try {
 			$bulk = new Search\Bulk_Replace( $source, $search_phrase, $replace_phrase, $search_flags, $per_page );
-			$found = $bulk->find( $limit );
+			$found = [];
+			$tried = [];
+			$total = 0;
 
-			if ( $found instanceof WP_Error ) {
-				WP_CLI::error( $found->get_error_message() );
-			}
+			// A row that fails to save doesn't count towards the limit, so look for more until it is reached
+			do {
+				$batch = $bulk->find( $limit > 0 ? $limit - $total : 0, $tried );
 
-			if ( $dry_run ) {
-				$total = 0;
-				foreach ( $found as $row ) {
-					if ( $this->has_replacement( $row ) ) {
-						$total++;
-					}
+				if ( $batch instanceof WP_Error ) {
+					WP_CLI::error( $batch->get_error_message() );
 				}
-			} else {
-				$result = $bulk->replace( array_map( fn( $row ) => $row->get_row_id(), $found ) );
-				$total = $result['replaced'];
-				$failed = $result['failed'];
-			}
+
+				$found = array_merge( $found, $batch );
+				$batch_size = count( $batch );
+
+				if ( $dry_run ) {
+					$total = count( array_filter( $found, [ Search\Bulk_Replace::class, 'has_replacement' ] ) );
+					break;
+				}
+
+				$row_ids = array_map( fn( $row ) => $row->get_row_id(), $batch );
+				$result = $bulk->replace( $row_ids );
+				$total += $result['replaced'];
+				$failed = array_merge( $failed, $result['failed'] );
+				$tried += array_fill_keys( $row_ids, true );
+			} while ( $limit > 0 && $total < $limit && $batch_size > 0 );
 
 			foreach ( $failed as $row ) {
 				WP_CLI::warning( sprintf( 'Row %d was not replaced: %s', $row['row_id'], $row['message'] ) );
@@ -392,28 +399,6 @@ class Search_Regex_CLI {
 		if ( count( $failed ) > 0 ) {
 			WP_CLI::error( sprintf( 'Replaced %d results, and %d could not be replaced', $total, count( $failed ) ) );
 		}
-	}
-
-	/**
-	 * Count a preview row once, excluding serialized matches and unchanged text.
-	 *
-	 * @param Search\Result $row Preview row.
-	 * @return bool
-	 */
-	private function has_replacement( Search\Result $row ): bool {
-		foreach ( $row->get_columns() as $column ) {
-			foreach ( $column->get_contexts() as $context ) {
-				if ( $context instanceof Context\Type\Text ) {
-					foreach ( $context->get_matches() as $match ) {
-						if ( $match->get_replacement() !== null && $match->get_replacement() !== $match->get_matched_text() ) {
-							return true;
-						}
-					}
-				}
-			}
-		}
-
-		return false;
 	}
 
 	/**

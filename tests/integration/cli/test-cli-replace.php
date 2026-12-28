@@ -128,6 +128,30 @@ class CliReplaceTest extends SearchRegex_Api_Test {
 		$this->assertSame( 'horse', get_post_meta( $id, 'sr_plain', true ) );
 	}
 
+	public function testLimitIsNotUsedUpBySerializedMatches() {
+		$id = $this->factory->post->create();
+		add_post_meta( $id, 'sr_array', [ 'zebra' ] );
+		add_post_meta( $id, 'sr_plain', 'zebra' );
+
+		$output = $this->replace( [ 'source' => 'post-meta', 'format' => 'count', 'limit' => '1' ] );
+
+		$this->assertStringContainsString( 'Replaced 1 results', $output );
+		$this->assertSame( 'horse', get_post_meta( $id, 'sr_plain', true ) );
+	}
+
+	public function testLimitIsNotUsedUpByRowsThatFailToSave() {
+		global $wpdb;
+
+		$blocked = $wpdb->get_col( "SELECT post_title FROM {$wpdb->posts} WHERE post_type='post' ORDER BY ID LIMIT 3" );
+		add_filter( 'wp_insert_post_empty_content', fn( $empty, $post ) => in_array( str_replace( 'horse', 'zebra', $post['post_title'] ), $blocked, true ), 10, 2 );
+
+		$output = $this->replace( [ 'limit' => '2' ] );
+
+		$this->assertSame( 2, $this->count_titles( 'horse' ) );
+		$this->assertStringContainsString( 'Replaced 2 results, and 3 could not be replaced', $output );
+		$this->assertSame( 1, $this->exit_code );
+	}
+
 	public function testCountFormat() {
 		$output = $this->replace( [ 'format' => 'count' ] );
 

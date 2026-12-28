@@ -187,7 +187,7 @@ interface SearchStore {
 	// Replace operation
 	// The search that is being performed, which may differ from the form, and is used for every page of it
 	runningSearch: SearchValues | null;
-	setRunningSearch: ( search: SearchValues ) => void;
+	setRunningSearch: ( search: SearchValues | null ) => void;
 	replaceAll: boolean;
 	setReplaceAll: ( replaceAll: boolean ) => void;
 	replacing: unknown[];

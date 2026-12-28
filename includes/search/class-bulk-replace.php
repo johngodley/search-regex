@@ -2,6 +2,7 @@
 
 namespace SearchRegex\Search;
 
+use SearchRegex\Context;
 use WP_Error;
 
 /**
@@ -49,10 +50,12 @@ class Bulk_Replace {
 	/**
 	 * Find matching rows, with a preview of the replacement. Nothing is changed.
 	 *
-	 * @param int $limit Maximum number of rows to return, or 0 for all of them.
+	 * @param int $limit Maximum number of rows to return, or 0 for all of them. With a limit only rows that would change
+	 *                   are returned, so that rows which can't be replaced don't use it up.
+	 * @param array<int, true> $skip Row IDs, as keys, to leave out.
 	 * @return list<Result>|WP_Error
 	 */
-	public function find( int $limit = 0 ) {
+	public function find( int $limit = 0, array $skip = [] ) {
 		[ $search, $action ] = Request::create( $this->params );
 		$found = [];
 		$page = 0;
@@ -64,6 +67,10 @@ class Bulk_Replace {
 			}
 
 			foreach ( $results['results'] as $result ) {
+				if ( isset( $skip[ $result->get_row_id() ] ) || ( $limit > 0 && ! self::has_replacement( $result ) ) ) {
+					continue;
+				}
+
 				$found[] = $result;
 
 				if ( count( $found ) === $limit ) {
@@ -75,6 +82,28 @@ class Bulk_Replace {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * Would replacing change this row? Serialized values are matched but never changed.
+	 *
+	 * @param Result $row Row from `find()`.
+	 * @return bool
+	 */
+	public static function has_replacement( Result $row ): bool {
+		foreach ( $row->get_columns() as $column ) {
+			foreach ( $column->get_contexts() as $context ) {
+				if ( $context instanceof Context\Type\Text ) {
+					foreach ( $context->get_matches() as $match ) {
+						if ( $match->get_replacement() !== null && $match->get_replacement() !== $match->get_matched_text() ) {
+							return true;
+						}
+					}
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
