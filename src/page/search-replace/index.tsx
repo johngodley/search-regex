@@ -4,6 +4,7 @@ import SearchForm from './search-form';
 import SearchResults from './search-results';
 import SearchActions from './search-actions';
 import ReplaceProgress from '../../component/replace-progress';
+import FailedRows from '../../component/replace-progress/failed-rows';
 import { Notice } from '@wp-plugin-components';
 import {
 	useSearchStore,
@@ -31,6 +32,7 @@ function SearchReplace() {
 	const setCumulativeMatchedRows = useSearchStore( ( state ) => state.setCumulativeMatchedRows );
 	const updateSearchUrl = useSearchStore( ( state ) => state.updateSearchUrl );
 	const setRunningSearch = useSearchStore( ( state ) => state.setRunningSearch );
+	const clearFailedRows = useSearchStore( ( state ) => state.clearFailedRows );
 
 	const searchMutation = useSearch();
 
@@ -39,6 +41,7 @@ function SearchReplace() {
 
 		// Clear previous results and reset cumulative counter
 		setResults( [] );
+		clearFailedRows();
 		setResultsDirty( false );
 		setCumulativeMatchedRows( 0 );
 		setShowLoading( true );
@@ -107,6 +110,8 @@ function SearchReplace() {
 
 			{ status !== null && status !== STATUS_FAILED && isSaving && <ReplaceProgress /> }
 			{ status !== null && status !== STATUS_FAILED && ! isSaving && <SearchResults /> }
+			{ /* Outside the progress, as rows may have failed before an action was cancelled or stopped */ }
+			<FailedRows />
 		</>
 	);
 }

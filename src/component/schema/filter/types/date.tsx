@@ -1,5 +1,5 @@
 import DatePicker from '../../../../wp-plugin-components/date-picker';
-import { toLocalDateString } from '../../../../lib/date';
+import { parseDateValue, toLocalDateString } from '../../../../lib/date';
 import { __ } from '@wordpress/i18n';
 import { createInterpolateElement } from '@wp-plugin-components';
 import Logic from '../logic';
@@ -17,13 +17,8 @@ function parseToDate( value: string | number | undefined ): Date | null {
 	if ( value === undefined || value === null ) {
 		return null;
 	}
-	if ( typeof value === 'string' ) {
-		// Use native Date parsing instead of date-fns parseISO
-		const date = new Date( value );
-		// Check if date is valid
-		return isNaN( date.getTime() ) ? null : date;
-	}
-	return new Date( value );
+	const date = parseDateValue( value );
+	return isNaN( date.getTime() ) ? null : date;
 }
 
 export default function FilterDate( { disabled, item, onChange }: FilterDateProps ): JSX.Element {

@@ -6,6 +6,7 @@ use SearchRegex\Sql;
 use SearchRegex\Action;
 use SearchRegex\Source;
 use SearchRegex\Schema;
+use DateTimeZone;
 
 /**
  * Filter a date column.
@@ -72,7 +73,21 @@ class Filter_Date extends Filter_Type {
 			return $date;
 		}
 
-		return is_string( $date ) ? strtotime( $date ) : false;
+		return is_string( $date ) ? self::parse_date( $date ) : false;
+	}
+
+	/**
+	 * Get the timestamp of a date string. A date without a timezone is UTC, whatever PHP's default timezone has been set to,
+	 * as that is how it is written back.
+	 *
+	 * @param string $date Date.
+	 * @return int|false
+	 */
+	public static function parse_date( string $date ) {
+		// An empty string would otherwise be the current time
+		$parsed = trim( $date ) === '' ? false : date_create( $date, new DateTimeZone( 'UTC' ) );
+
+		return $parsed === false ? false : $parsed->getTimestamp();
 	}
 
 	public function to_json() {

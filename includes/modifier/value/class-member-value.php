@@ -169,7 +169,8 @@ class Member_Value extends Modifier\Modifier {
 		$add = array_diff( $final, $original );
 		$updated = [];
 
-		if ( $this->operation === 'replace' ) {
+		// A column with a single value is only saved when it is replaced, whichever way it was changed
+		if ( $this->operation === 'replace' || ! $this->schema->get_join_column() ) {
 			// Which one of the 'deletes' can 'replace' an 'add'
 			foreach ( $add as $pos => $value ) {
 				if ( count( $delete ) > 0 ) {

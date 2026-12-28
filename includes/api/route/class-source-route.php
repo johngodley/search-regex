@@ -207,7 +207,8 @@ class Source_Route extends Api\Route {
 			],
 		];
 
-		[$search, $action] = $this->get_search_replace( array_merge( $params, $replace ) );
+		// The row is saved below, so the action must not save it, which would also hide any error
+		[$search, $action] = $this->get_search_replace( array_merge( $params, $replace, [ 'save' => false ] ) );
 		if ( $action instanceof Action\Type\Modify ) {
 			$action->allow_clearing();
 		}

@@ -90,6 +90,17 @@ class ModifierDateTest extends TestCase {
 		}
 	}
 
+	public function testDateDoesNotMoveWithTheDefaultTimezone() {
+		$previous = date_default_timezone_get();
+		date_default_timezone_set( 'America/New_York' );
+
+		$json = $this->getModifier( [ 'operation' => 'set', 'value' => '2026-06-15T13:00:00' ] )->to_json();
+		$again = $this->getModifier( $json )->to_json();
+		date_default_timezone_set( $previous );
+
+		$this->assertSame( '2026-06-15T13:00:00', $again['value'] );
+	}
+
 	public static function provide_bad_amounts() {
 		return [ [ '' ], [ '2026-12-28T10:00:00.000Z' ] ];
 	}

@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { apiFetch } from '@wp-plugin-lib';
-import { STATUS_COMPLETE } from '../../../lib/constants';
+import { STATUS_COMPLETE, STATUS_FAILED } from '../../../lib/constants';
 import { useMessageStore } from '../../../stores/message-store';
 import { useSearchStore } from '../../../stores/search-store';
 import SearchReplace from '../index';
@@ -109,6 +109,39 @@ describe( 'Ending a bulk action', () => {
 
 		await act( async () => answers[ 0 ]!( response( false ) ) );
 		await waitFor( () => expect( getButton( 'Replace All' ).disabled ).toBe( false ) );
+	} );
+
+	it( 'does not hold a save back while offline, to be sent after it is cancelled', async () => {
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockImplementation( () => new Promise( () => {} ) );
+		start();
+		onlineManager.setOnline( false );
+
+		fireEvent.click( getButton( 'Replace All' ) );
+		await waitFor( () => expect( jest.mocked( apiFetch ) ).toHaveBeenCalledTimes( 1 ) );
+		expect( useSearchStore.getState().pendingWrites ).toBe( 1 );
+
+		onlineManager.setOnline( true );
+		useSearchStore.getState().addPendingWrites( -1 );
+		fireEvent.click( getButton( 'Cancel' ) );
+	} );
+
+	it( 'still lists failed rows after a later request fails', async () => {
+		const log = jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockResolvedValueOnce( {
+				...response( 25 ),
+				errors: [ { row_id: 3, source_name: 'Posts', title: 'Title', message: 'Reason' } ],
+			} )
+			.mockRejectedValueOnce( new Error( 'no' ) );
+		start();
+		fireEvent.click( getButton( 'Replace All' ) );
+
+		await waitFor( () => expect( useSearchStore.getState().status ).toBe( STATUS_FAILED ), { timeout: 3000 } );
+		expect( screen.queryByText( '1 row could not be changed:' ) ).not.toBeNull();
+		log.mockRestore();
 	} );
 
 	it( 'ignores a cancelled search that replies during a replace', async () => {

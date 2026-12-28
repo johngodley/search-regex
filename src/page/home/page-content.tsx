@@ -9,7 +9,7 @@ interface PageContentProps {
 }
 
 function PageContent( { page }: PageContentProps ) {
-	const isSaving = useSearchStore( ( state ) => state.isSaving );
+	const isRunning = useSearchStore( ( state ) => state.isSaving || state.isBusy );
 	const isSearch = ! [ 'support', 'options', 'presets' ].includes( page );
 
 	return (
@@ -18,8 +18,8 @@ function PageContent( { page }: PageContentProps ) {
 			{ page === 'options' && <Options /> }
 			{ page === 'presets' && <PresetManagement /> }
 
-			{ /* A bulk action stays mounted until it is finished, or its requests would be lost and then repeated */ }
-			{ ( isSearch || isSaving ) && (
+			{ /* Stays mounted while running, or replies would be lost, leaving it locked or repeating changes */ }
+			{ ( isSearch || isRunning ) && (
 				<div hidden={ ! isSearch }>
 					<SearchReplace />
 				</div>

@@ -562,6 +562,17 @@ class ModifyMatchesTest extends SearchRegex_Api_Test {
 		$this->assertEqualsCanonicalizing( [ $two, $three ], wp_get_post_categories( $this->post_id ) );
 	}
 
+	public function testSingleValueColumnIsSavedAfterTwoChanges() {
+		$this->modify_all(
+			[
+				[ 'column' => 'post_status', 'operation' => 'replace', 'values' => [ 'draft' ] ],
+				[ 'column' => 'post_status', 'operation' => 'include', 'values' => [ 'private' ] ],
+			]
+		);
+
+		$this->assertSame( 'draft', get_post( $this->post_id )->post_status );
+	}
+
 	public function testMissingCategoryRemovesNothing() {
 		$one = $this->factory->category->create();
 		wp_set_post_categories( $this->post_id, [ $one ] );

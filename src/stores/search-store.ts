@@ -196,6 +196,9 @@ interface SearchStore {
 	// Requests that are still changing data, including those of a cancelled action
 	pendingWrites: number;
 	addPendingWrites: ( count: number ) => void;
+	// The same for changes to a single row
+	pendingRowWrites: number;
+	addPendingRowWrites: ( count: number ) => void;
 
 	// Rows that the current bulk action could not save
 	failedRows: FailedRow[];
@@ -256,6 +259,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 		replacing: [],
 		failedRows: [],
 		pendingWrites: 0,
+		pendingRowWrites: 0,
 		exportData: [],
 		searchDirection: null,
 		showLoading: false,
@@ -301,6 +305,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 			} ) ),
 		setReplacing: ( replacing ) => set( { replacing } ),
 		addPendingWrites: ( count ) => set( ( state ) => ( { pendingWrites: state.pendingWrites + count } ) ),
+		addPendingRowWrites: ( count ) => set( ( state ) => ( { pendingRowWrites: state.pendingRowWrites + count } ) ),
 		addFailedRows: ( rows ) => set( ( state ) => ( { failedRows: [ ...state.failedRows, ...rows ] } ) ),
 		clearFailedRows: () => set( { failedRows: [] } ),
 		appendExportData: ( items ) => set( ( state ) => ( { exportData: [ ...state.exportData, ...items ] } ) ),

@@ -1,3 +1,4 @@
+import { __ } from '@wordpress/i18n';
 import { useMutation } from '@tanstack/react-query';
 import { apiFetch, postApiRequest } from '@wp-plugin-lib';
 import { ApiUtils } from '../lib/api-utils';
@@ -26,11 +27,33 @@ interface SearchParams extends SearchValues {
 	limit?: number;
 }
 
+/**
+ * Change a single row. This must not overlap a bulk action that was cancelled and is still writing.
+ *
+ * @param request Request that changes the row.
+ */
+async function writeRow< T >( request: () => Promise< T > ): Promise< T > {
+	const { pendingWrites, addPendingRowWrites } = useSearchStore.getState();
+
+	if ( pendingWrites > 0 ) {
+		throw new Error( __( 'Please wait for the cancelled action to finish, and try again.', 'search-regex' ) );
+	}
+
+	addPendingRowWrites( 1 );
+	try {
+		return await request();
+	} finally {
+		addPendingRowWrites( -1 );
+	}
+}
+
 export function useSearch() {
 	const addError = useMessageStore( ( state ) => state.addError );
 	const appendExportData = useSearchStore( ( state ) => state.appendExportData );
 
 	return useMutation< SearchResponse, Error, SearchParams >( {
+		// Fail when offline. A request held back until later would be sent even after being cancelled
+		networkMode: 'always',
 		mutationFn: async ( searchParams ) => {
 			const run = useSearchStore.getState().runningSearch;
 			// Cancelling doesn't stop the server, so track writes until they are answered
@@ -65,9 +88,10 @@ export function useDeleteRow() {
 	const addError = useMessageStore( ( state ) => state.addError );
 
 	return useMutation< DeleteRowResponse, Error, { source: string; rowId: string | number } >( {
+		networkMode: 'always',
 		mutationFn: async ( { source, rowId } ) => {
-			const response = await apiFetch(
-				postApiRequest( `search-regex/v1/source/${ source }/row/${ rowId }/delete` )
+			const response = await writeRow( () =>
+				apiFetch( postApiRequest( `search-regex/v1/source/${ source }/row/${ rowId }/delete` ) )
 			);
 			return deleteRowResponseSchema.parse( response );
 		},
@@ -102,12 +126,15 @@ export function useSaveRow() {
 		{ replacement: any; rowId: string },
 		{ previousResults: Result[]; rowId: string }
 	>( {
+		networkMode: 'always',
 		mutationFn: async ( { replacement, rowId } ) => {
-			const response = await apiFetch(
-				postApiRequest( `search-regex/v1/source/${ replacement.source }/row/${ rowId }`, {
-					...search,
-					replacement,
-				} )
+			const response = await writeRow( () =>
+				apiFetch(
+					postApiRequest( `search-regex/v1/source/${ replacement.source }/row/${ rowId }`, {
+						...search,
+						replacement,
+					} )
+				)
 			);
 			return saveRowResponseSchema.parse( response );
 		},

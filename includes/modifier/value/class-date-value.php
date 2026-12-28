@@ -4,6 +4,7 @@ namespace SearchRegex\Modifier\Value;
 
 use SearchRegex\Schema;
 use SearchRegex\Search;
+use SearchRegex\Filter;
 use SearchRegex\Modifier;
 use SearchRegex\Source;
 use SearchRegex\Context;
@@ -50,7 +51,7 @@ class Date_Value extends Modifier\Modifier {
 		if ( isset( $option['value'] ) ) {
 			if ( $this->operation === 'set' ) {
 				// Presets from before 3.6 contain timestamps
-				$timestamp = is_int( $option['value'] ) ? $option['value'] : ( is_string( $option['value'] ) ? strtotime( $option['value'] ) : false );
+				$timestamp = is_int( $option['value'] ) ? $option['value'] : ( is_string( $option['value'] ) ? Filter\Type\Filter_Date::parse_date( $option['value'] ) : false );
 				// Anything that isn't a date changes nothing, rather than setting the date to 1970
 				$this->value = $timestamp !== false ? $timestamp : null;
 			} else {
