@@ -8,7 +8,7 @@ use SearchRegex\Sql;
  * Join on meta table
  *
  * @phpstan-type MetaRow object{
- *   meta_key: string,
+ *   meta_id: string, meta_key: string,
  *   meta_value: string
  * }
  */
@@ -125,7 +125,7 @@ class Meta extends Join {
 		$in = new Sql\Where\Where_In( new Sql\Select\Select( Sql\Value::table( $this->meta_table ), Sql\Value::column( $this->column ) ), 'IN', $values );
 
 		// phpcs:ignore
-		return $wpdb->get_results( "SELECT meta_key,meta_value FROM {$this->meta_table} WHERE {$this->meta_id} IN ". $in->get_value() );
+		return $wpdb->get_results( "SELECT {$this->meta_id} AS meta_id,meta_key,meta_value FROM {$this->meta_table} WHERE {$this->meta_id} IN " . $in->get_value() . " ORDER BY {$this->meta_id}" );
 	}
 
 	public function get_column() {

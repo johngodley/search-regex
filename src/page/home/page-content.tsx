@@ -2,24 +2,30 @@ import Options from '../options';
 import Support from '../support';
 import PresetManagement from '../preset-management';
 import SearchReplace from '../search-replace';
+import { useSearchStore } from '../../stores/search-store';
 
 interface PageContentProps {
 	page: string;
 }
 
 function PageContent( { page }: PageContentProps ) {
-	switch ( page ) {
-		case 'support':
-			return <Support />;
+	const isRunning = useSearchStore( ( state ) => state.isSaving || state.isBusy );
+	const isSearch = ! [ 'support', 'options', 'presets' ].includes( page );
 
-		case 'options':
-			return <Options />;
+	return (
+		<>
+			{ page === 'support' && <Support /> }
+			{ page === 'options' && <Options /> }
+			{ page === 'presets' && <PresetManagement /> }
 
-		case 'presets':
-			return <PresetManagement />;
-	}
-
-	return <SearchReplace />;
+			{ /* Stays mounted while running, or replies would be lost, leaving it locked or repeating changes */ }
+			{ ( isSearch || isRunning ) && (
+				<div hidden={ ! isSearch }>
+					<SearchReplace />
+				</div>
+			) }
+		</>
+	);
 }
 
 export default PageContent;

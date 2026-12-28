@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { setPageUrl, getPageUrl } from '@wp-plugin-lib';
-import type { SearchValues, SearchSourceGroup, Schema, Result, SearchTotals, SearchProgress } from '../types/search';
+import type {
+	SearchValues,
+	SearchSourceGroup,
+	Schema,
+	Result,
+	SearchTotals,
+	SearchProgress,
+	FailedRow,
+} from '../types/search';
 import type { PresetValue } from '../types/preset';
 import getPreload from '../lib/preload';
 import getValidatedSearch, { getQuerySearchParams, getDefaultSearch, getSearchFromPreset } from '../lib/search-utils';
@@ -56,6 +64,7 @@ export function convertToSearchTotals( data: {
  * @param {number | undefined}           data.current  - Current position
  * @param {number | undefined}           data.rows     - Total rows
  * @param {boolean | number | undefined} data.previous - Previous page indicator
+ * @param {string | undefined}           data.cursor   - Position to continue a save from
  * @return {SearchProgress} SearchProgress with all available fields preserved
  */
 export function convertToSearchProgress( data: {
@@ -63,6 +72,7 @@ export function convertToSearchProgress( data: {
 	current?: number | undefined;
 	rows?: number | undefined;
 	previous?: boolean | number | undefined;
+	cursor?: string | undefined;
 } ): SearchProgress {
 	// Preserve all fields including current (even if it's 0)
 	// Check if current exists in the data object (even if it's 0)
@@ -72,6 +82,7 @@ export function convertToSearchProgress( data: {
 
 	const result: SearchProgress = {
 		next: data.next,
+		...( data.cursor !== undefined ? { cursor: data.cursor } : {} ),
 	};
 
 	// Explicitly assign each field if it exists
@@ -174,10 +185,25 @@ interface SearchStore {
 	addToCumulativeMatchedRows: ( count: number ) => void;
 
 	// Replace operation
+	// The search that is being performed, which may differ from the form, and is used for every page of it
+	runningSearch: SearchValues | null;
+	setRunningSearch: ( search: SearchValues | null ) => void;
 	replaceAll: boolean;
 	setReplaceAll: ( replaceAll: boolean ) => void;
 	replacing: unknown[];
 	setReplacing: ( replacing: unknown[] ) => void;
+
+	// Requests that are still changing data, including those of a cancelled action
+	pendingWrites: number;
+	addPendingWrites: ( count: number ) => void;
+	// The same for changes to a single row
+	pendingRowWrites: number;
+	addPendingRowWrites: ( count: number ) => void;
+
+	// Rows that the current bulk action could not save
+	failedRows: FailedRow[];
+	addFailedRows: ( rows: FailedRow[] ) => void;
+	clearFailedRows: () => void;
 
 	// Accumulated raw export data (for export action)
 	exportData: unknown[];
@@ -228,8 +254,12 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 			rows: 0,
 		},
 		progress: { next: false },
+		runningSearch: null,
 		replaceAll: false,
 		replacing: [],
+		failedRows: [],
+		pendingWrites: 0,
+		pendingRowWrites: 0,
 		exportData: [],
 		searchDirection: null,
 		showLoading: false,
@@ -267,12 +297,17 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 		setCumulativeMatchedRows: ( cumulativeMatchedRows ) => set( { cumulativeMatchedRows } ),
 		addToCumulativeMatchedRows: ( count ) =>
 			set( ( state ) => ( { cumulativeMatchedRows: state.cumulativeMatchedRows + count } ) ),
+		setRunningSearch: ( runningSearch ) => set( { runningSearch } ),
 		setReplaceAll: ( replaceAll ) =>
 			set( ( state ) => ( {
 				replaceAll,
 				isBusy: state.status === STATUS_IN_PROGRESS || replaceAll,
 			} ) ),
 		setReplacing: ( replacing ) => set( { replacing } ),
+		addPendingWrites: ( count ) => set( ( state ) => ( { pendingWrites: state.pendingWrites + count } ) ),
+		addPendingRowWrites: ( count ) => set( ( state ) => ( { pendingRowWrites: state.pendingRowWrites + count } ) ),
+		addFailedRows: ( rows ) => set( ( state ) => ( { failedRows: [ ...state.failedRows, ...rows ] } ) ),
+		clearFailedRows: () => set( { failedRows: [] } ),
 		appendExportData: ( items ) => set( ( state ) => ( { exportData: [ ...state.exportData, ...items ] } ) ),
 		clearExportData: () => set( { exportData: [] } ),
 		setSearchDirection: ( searchDirection ) => set( { searchDirection } ),
@@ -288,6 +323,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 				totals: { matched_rows: 0, rows: 0 },
 				progress: { next: false },
 				replacing: [],
+				failedRows: [],
 				exportData: [],
 				resultsDirty: false,
 				cumulativeMatchedRows: 0,

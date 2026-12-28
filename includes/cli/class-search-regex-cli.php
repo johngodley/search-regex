@@ -4,9 +4,6 @@ namespace SearchRegex\Cli;
 
 use SearchRegex\Source;
 use SearchRegex\Search;
-use SearchRegex\Filter;
-use SearchRegex\Action;
-use SearchRegex\Schema;
 use WP_CLI;
 use WP_Error;
 
@@ -109,6 +106,8 @@ class Search_Regex_CLI {
 			WP_CLI::error( sprintf( 'Invalid source "%s". Available sources: %s', $source, implode( ', ', $allowed_sources ) ) );
 		}
 
+		$this->check_pattern( $search_phrase, $search_flags );
+
 		WP_CLI::line( sprintf( 'Searching for "%s" in %s...', $search_phrase, $source ) );
 
 		// Perform the search
@@ -124,22 +123,7 @@ class Search_Regex_CLI {
 		];
 
 		try {
-			$schema = new Schema\Schema( Source\Manager::get_schema( $params['source'] ) );
-			$filters = [];
-
-			// Add global search filter
-			if ( $params['searchPhrase'] !== '' ) {
-				$filters[] = new Filter\Global_Filter( $params['searchPhrase'], $params['searchFlags'] );
-			}
-
-			// Create the action
-			$action = Action\Action::create( 'nothing', [], $schema );
-
-			// Get sources
-			$sources = Source\Manager::get( $params['source'], $filters );
-
-			// Create the search
-			$search = new Search\Search( $sources );
+			[ $search, $action ] = Search\Request::create( $params );
 
 			// Execute search
 			$results = $search->get_search_results( $action, $params['page'], $params['perPage'], $params['limit'] );
@@ -161,29 +145,7 @@ class Search_Regex_CLI {
 				return;
 			}
 
-			// Format results for output
-			$output_items = [];
-			foreach ( $result_data['results'] as $result ) {
-				$match_count = 0;
-				$columns_text = [];
-				$matched_texts = $this->extract_matched_texts( $result );
-
-				if ( isset( $result['columns'] ) ) {
-					foreach ( $result['columns'] as $column ) {
-						$match_count += isset( $column['match_count'] ) ? intval( $column['match_count'] ) : 0;
-						$columns_text[] = $column['column_label'];
-					}
-				}
-
-				$output_items[] = [
-					'row_id' => $result['row_id'],
-					'source' => $result['source_name'],
-					'title' => $result['title'] ?? '',
-					'matches' => $match_count,
-					'columns' => implode( ', ', $columns_text ),
-					'matched_text' => implode( ' | ', array_unique( $matched_texts ) ),
-				];
-			}
+			$output_items = $this->get_output_items( $result_data['results'] );
 
 			// Output results
 			if ( $format === 'json' ) {
@@ -205,6 +167,29 @@ class Search_Regex_CLI {
 		} catch ( \Exception $e ) {
 			WP_CLI::error( 'Search failed: ' . $e->getMessage() );
 		}
+	}
+
+	/**
+	 * Convert results to rows suitable for display
+	 *
+	 * @param list<array<string, mixed>> $results Results.
+	 * @return list<array<string, mixed>>
+	 */
+	private function get_output_items( array $results ) {
+		$output_items = [];
+
+		foreach ( $results as $result ) {
+			$output_items[] = [
+				'row_id' => $result['row_id'],
+				'source' => $result['source_name'],
+				'title' => $result['title'] ?? '',
+				'matches' => array_sum( array_column( $result['columns'], 'match_count' ) ),
+				'columns' => implode( ', ', array_column( $result['columns'], 'column_label' ) ),
+				'matched_text' => implode( ' | ', array_unique( $this->extract_matched_texts( $result ) ) ),
+			];
+		}
+
+		return $output_items;
 	}
 
 	/**
@@ -338,126 +323,98 @@ class Search_Regex_CLI {
 			WP_CLI::error( sprintf( 'Invalid source "%s". Available sources: %s', $source, implode( ', ', $allowed_sources ) ) );
 		}
 
+		$this->check_pattern( $search_phrase, $search_flags );
+
 		if ( $dry_run ) {
 			WP_CLI::line( sprintf( 'DRY RUN: Searching for "%s" to replace with "%s" in %s...', $search_phrase, $replace_phrase, $source ) );
 		} else {
 			WP_CLI::line( sprintf( 'Replacing "%s" with "%s" in %s...', $search_phrase, $replace_phrase, $source ) );
 		}
 
-		// Perform the search and replace
-		$params = [
-			'searchPhrase' => $search_phrase,
-			'replacement' => $replace_phrase,
-			'source' => [ $source ],
-			'searchFlags' => $search_flags,
-			'page' => 0,
-			'perPage' => $per_page,
-			'limit' => $limit,
-			'action' => 'replace',
-			'actionOption' => [],
-		];
+		$failed = [];
 
 		try {
-			$schema = new Schema\Schema( Source\Manager::get_schema( $params['source'] ) );
-			$filters = [];
+			$bulk = new Search\Bulk_Replace( $source, $search_phrase, $replace_phrase, $search_flags, $per_page );
+			$found = [];
+			$tried = [];
+			$total = 0;
 
-			// Add global search filter
-			if ( $params['searchPhrase'] !== '' ) {
-				$filters[] = new Filter\Global_Filter( $params['searchPhrase'], $params['searchFlags'] );
+			// A row that fails to save doesn't count towards the limit, so look for more until it is reached
+			do {
+				$batch = $bulk->find( $limit > 0 ? $limit - $total : 0, $tried );
+
+				if ( $batch instanceof WP_Error ) {
+					WP_CLI::error( $batch->get_error_message() );
+				}
+
+				$found = array_merge( $found, $batch );
+				$batch_size = count( $batch );
+
+				if ( $dry_run ) {
+					$total = count( array_filter( $found, [ Search\Bulk_Replace::class, 'has_replacement' ] ) );
+					break;
+				}
+
+				$row_ids = array_map( fn( $row ) => $row->get_row_id(), $batch );
+				$result = $bulk->replace( $row_ids );
+				$total += $result['replaced'];
+				$failed = array_merge( $failed, $result['failed'] );
+				$tried += array_fill_keys( $row_ids, true );
+			} while ( $limit > 0 && $total < $limit && $batch_size > 0 );
+
+			foreach ( $failed as $row ) {
+				WP_CLI::warning( sprintf( 'Row %d was not replaced: %s', $row['row_id'], $row['message'] ) );
 			}
 
-			// Create the action
-			$action = Action\Action::create(
-				'replace',
-				[
-					'search' => $params['searchPhrase'],
-					'replacement' => $params['replacement'],
-					'flags' => $params['searchFlags'],
-				],
-				$schema
-			);
+			$status_message = sprintf( '%s %d results', $dry_run ? 'Would replace' : 'Replaced', $total );
 
-			// Set save mode based on dry-run flag
-			if ( ! $dry_run ) {
-				$action->set_save_mode( true );
-			}
-
-			// Get sources
-			$sources = Source\Manager::get( $params['source'], $filters );
-
-			// Create the search
-			$search = new Search\Search( $sources );
-
-			// Execute search and replace
-			$results = $search->get_search_results( $action, $params['page'], $params['perPage'], $params['limit'] );
-
-			if ( is_wp_error( $results ) ) {
-				WP_CLI::error( $results->get_error_message() );
-			}
-
-			$result_data = $action->get_results( $results );
-
-			// Handle format
-			if ( $format === 'count' ) {
-				WP_CLI::line( sprintf( '%s %d results', $dry_run ? 'Would replace' : 'Replaced', count( $result_data['results'] ) ) );
-				return;
-			}
-
-			if ( count( $result_data['results'] ) === 0 ) {
+			if ( count( $found ) === 0 && $format !== 'count' ) {
 				WP_CLI::success( 'No results found.' );
 				return;
 			}
 
-			// Format results for output
-			$output_items = [];
-			foreach ( $result_data['results'] as $result ) {
-				$match_count = 0;
-				$columns_text = [];
-				$matched_texts = $this->extract_matched_texts( $result );
+			$results = $format === 'count' ? [] : array_map( fn( $row ) => $row->to_json(), $found );
 
-				if ( isset( $result['columns'] ) ) {
-					foreach ( $result['columns'] as $column ) {
-						$match_count += isset( $column['match_count'] ) ? intval( $column['match_count'] ) : 0;
-						$columns_text[] = $column['column_label'];
-					}
-				}
-
-				$output_items[] = [
-					'row_id' => $result['row_id'],
-					'source' => $result['source_name'],
-					'title' => $result['title'] ?? '',
-					'matches' => $match_count,
-					'columns' => implode( ', ', $columns_text ),
-					'matched_text' => implode( ' | ', array_unique( $matched_texts ) ),
-				];
-			}
-
-			// Output results
-			if ( $format === 'json' ) {
-				$json_output = json_encode( $result_data, JSON_PRETTY_PRINT );
+			if ( $format === 'count' ) {
+				WP_CLI::line( $status_message );
+			} elseif ( $format === 'json' ) {
+				$json_output = json_encode(
+					[
+						'results' => $results,
+						'replaced' => $dry_run ? 0 : $total,
+						'failed' => $failed,
+					], JSON_PRETTY_PRINT
+				);
 				WP_CLI::line( $json_output !== false ? $json_output : '{}' );
 			} else {
-				WP_CLI\Utils\format_items( $format, $output_items, [ 'row_id', 'source', 'title', 'matches', 'columns', 'matched_text' ] );
+				WP_CLI\Utils\format_items( $format, $this->get_output_items( $results ), [ 'row_id', 'source', 'title', 'matches', 'columns', 'matched_text' ] );
 			}
 
-			// Show totals
-			if ( isset( $result_data['totals'] ) ) {
-				$totals = $result_data['totals'];
-				$status_message = sprintf(
-					"\n%s %d results. Total rows in source: %d",
-					$dry_run ? 'Would replace' : 'Replaced',
-					count( $result_data['results'] ),
-					$totals['rows']
-				);
-
-				if ( $dry_run ) {
-					WP_CLI::warning( $status_message . ' (No changes saved - dry run mode)' );
-				} else {
-					WP_CLI::success( $status_message );
-				}
+			if ( $dry_run && $format !== 'count' ) {
+				WP_CLI::warning( $status_message . ' (No changes saved - dry run mode)' );
+			} elseif ( $format !== 'count' && count( $failed ) === 0 ) {
+				WP_CLI::success( $status_message );
 			}
 		} catch ( \Exception $e ) {
 			WP_CLI::error( 'Replace failed: ' . $e->getMessage() );
+		}
+
+		// This exits with an error code, so a script knows that some rows were not replaced
+		if ( count( $failed ) > 0 ) {
+			WP_CLI::error( sprintf( 'Replaced %d results, and %d could not be replaced', $total, count( $failed ) ) );
+		}
+	}
+
+	/**
+	 * Stop with an error if a regular expression is invalid. It would match nothing, which looks like a clean run.
+	 *
+	 * @param string $search_phrase Search phrase.
+	 * @param array<int, 'regex'|'case'> $search_flags Search flags.
+	 * @return void
+	 */
+	private function check_pattern( string $search_phrase, array $search_flags ): void {
+		if ( ! Search\Text::is_valid_pattern( $search_phrase, new Search\Flags( $search_flags ) ) ) {
+			WP_CLI::error( sprintf( 'Invalid regular expression "%s"', $search_phrase ) );
 		}
 	}
 

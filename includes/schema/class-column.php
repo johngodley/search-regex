@@ -9,6 +9,7 @@ namespace SearchRegex\Schema;
  * @phpstan-type ColumnOption array{value: string, label: string}
  * @phpstan-type ColumnSchemaJson array{
  *   column?: string,
+ *   title?: string,
  *   type?: ColumnType,
  *   global?: bool,
  *   join?: string,
@@ -21,6 +22,11 @@ class Column {
 	 * Column name
 	 */
 	private string $column = '';
+
+	/**
+	 * Column title
+	 */
+	private string $title = '';
 
 	/**
 	 * Column type
@@ -77,6 +83,10 @@ class Column {
 			$this->column = $schema['column'];
 		}
 
+		if ( isset( $schema['title'] ) ) {
+			$this->title = $schema['title'];
+		}
+
 		if ( isset( $schema['global'] ) ) {
 			$this->global = $schema['global'];
 		}
@@ -129,6 +139,15 @@ class Column {
 	 */
 	public function get_column() {
 		return $this->column;
+	}
+
+	/**
+	 * Get the title to show for this column
+	 *
+	 * @return string
+	 */
+	public function get_title() {
+		return $this->title === '' ? $this->column : $this->title;
 	}
 
 	/**

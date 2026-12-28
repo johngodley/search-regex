@@ -44,17 +44,12 @@ class Modifier_Integer_Test extends SearchRegex_Api_Test {
 	}
 
 	public function testSetBad() {
-		$modifier = $this->get_modifier( [ 'operation' => 'set', 'value' => 'cats' ] );
-		$context = $this->perform( $modifier, 10 );
+		foreach ( [ 'cats', '', [] ] as $value ) {
+			$modifier = $this->get_modifier( [ 'operation' => 'set', 'value' => $value ] );
+			$context = $this->perform( $modifier, 10 );
 
-		$this->assertEquals( 0, $context->get_replacement() );
-		$this->assertInstanceOf( Context\Type\Replace::class, $context );
-
-		$modifier = $this->get_modifier( [ 'operation' => 'set', 'value' => [] ] );
-		$context = $this->perform( $modifier, 10 );
-
-		$this->assertEquals( 0, $context->get_replacement() );
-		$this->assertInstanceOf( Context\Type\Replace::class, $context );
+			$this->assertNotInstanceOf( Context\Type\Replace::class, $context );
+		}
 	}
 
 	public function testSetSame() {

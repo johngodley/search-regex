@@ -119,13 +119,6 @@ class Text extends Context\Context {
 	}
 
 	/**
-	 * @return bool
-	 */
-	public function needs_saving() {
-		return true;
-	}
-
-	/**
 	 * Convert the Context\Type\Text to to_json
 	 *
 	 * @return TextContextJson

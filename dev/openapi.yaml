@@ -401,7 +401,7 @@ paths:
     post:
       tags: [Source]
       summary: Delete row
-      description: Delete a row of data from a source.
+      description: Delete a row of data from a source. Users cannot be deleted.
       parameters:
         - name: source
           in: path
@@ -484,6 +484,9 @@ components:
           type: integer
           minimum: 0
           description: Maximum number of results to return.
+        cursor:
+          type: string
+          description: When saving, the `progress.cursor` of the previous page. Required to continue past the first page.
         action:
           type: string
           description: Action to perform on the search.
@@ -552,6 +555,23 @@ components:
               type: integer
             next:
               type: integer
+            cursor:
+              type: string
+              description: Only when saving with more pages to go. Send it back as `cursor` to continue.
+        errors:
+          type: array
+          description: Only when saving. Rows on this page that could not be saved or deleted. The other rows are still changed.
+          items:
+            type: object
+            properties:
+              row_id:
+                type: integer
+              source_name:
+                type: string
+              title:
+                type: string
+              message:
+                type: string
 
     SearchResult:
       type: object
@@ -747,6 +767,9 @@ components:
           items:
             type: object
             properties:
+              id:
+                type: integer
+                description: Database ID of existing meta data. Required unless `type` is `add`.
               type:
                 type: string
               key:

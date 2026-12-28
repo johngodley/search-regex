@@ -144,7 +144,8 @@ class Text {
 		$pattern = \preg_quote( $search, '@' );
 
 		if ( $flags->is_regex() ) {
-			$pattern = str_replace( '@', '\\@', $search );
+			// Escape the delimiter, unless it is already escaped
+			$pattern = (string) preg_replace_callback( '/\\\\.|@/s', fn( $found ) => $found[0] === '@' ? '\\@' : $found[0], $search );
 		}
 
 		$pattern = '@' . $pattern . '@';
@@ -155,6 +156,22 @@ class Text {
 
 		// UTF-8 support
 		return $pattern . 'u';
+	}
+
+	/**
+	 * Determine if a search can be used as a pattern. A plain text search is always valid.
+	 *
+	 * @param string $search Search phrase.
+	 * @param Flags  $flags Search flags.
+	 * @return bool
+	 */
+	public static function is_valid_pattern( $search, Flags $flags ) {
+		if ( ! $flags->is_regex() ) {
+			return true;
+		}
+
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- an invalid pattern raises a PHP warning
+		return @preg_match( self::get_pattern( $search, $flags ), '' ) !== false;
 	}
 
 	/**

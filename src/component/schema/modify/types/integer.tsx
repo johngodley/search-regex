@@ -34,9 +34,10 @@ export default function ModifyInteger( {
 				value={ value === '' || value === undefined ? [] : [ value ] }
 				disabled={ disabled }
 				onChange={ ( newValue: string | string[], newLabel?: string | string[] ) => {
-					const firstValue = ( newValue as string[] )[ 0 ];
-					const firstLabel = ( newLabel as string[] )[ 0 ];
-					if ( newValue && firstValue ) {
+					// Nothing is passed when the chosen item is removed
+					const firstValue = ( newValue as string[] | undefined )?.[ 0 ];
+					const firstLabel = ( newLabel as string[] | undefined )?.[ 0 ];
+					if ( firstValue ) {
 						onChange( { value: firstValue }, firstLabel ?? '' );
 					} else {
 						onChange( { value: '' }, '' );

@@ -6,6 +6,7 @@ use SearchRegex\Source;
 use SearchRegex\Search;
 use SearchRegex\Sql;
 use SearchRegex\Plugin;
+use WP_Error;
 
 /**
  * User source
@@ -34,10 +35,10 @@ class User extends Source\Source {
 	}
 
 	public function get_row_columns( $row_id ) {
-		$meta = $this->get_meta( get_user_meta( $row_id ) );
+		$meta = $this->get_meta( 'usermeta', $row_id );
 		$parent = parent::get_row_columns( $row_id );
 
-		if ( $parent instanceof \WP_Error ) {
+		if ( $parent instanceof WP_Error ) {
 			return $parent;
 		}
 
@@ -48,6 +49,16 @@ class User extends Source\Source {
 		$user = $this->get_columns_to_change( $changes );
 		$user['ID'] = $row_id;
 
+		// WordPress removes an invalid address, leaving the user without one, and still reports success
+		if ( isset( $user['user_email'] ) && ! is_email( (string) $user['user_email'] ) ) {
+			return new WP_Error( 'searchregex_email', __( 'That is not a valid email address.', 'search-regex' ), [ 'status' => 400 ] );
+		}
+
+		$allowed = $this->check_meta( $changes );
+		if ( $allowed instanceof WP_Error ) {
+			return $allowed;
+		}
+
 		$this->process_meta( $row_id, 'user', $changes );
 
 		if ( count( $user ) > 1 ) {
@@ -56,31 +67,32 @@ class User extends Source\Source {
 			$result = true;
 
 			if ( Plugin\Settings::init()->can_save() ) {
-				$result = wp_update_user( $user );
+				// wp_update_user expects slashes to be present, which are then removed
+				$result = wp_update_user( $this->add_slashes( $user ) );
+			}
+
+			if ( $result instanceof WP_Error ) {
+				return $result;
 			}
 
 			if ( $result ) {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex', 'Failed to update user.' );
+			return new WP_Error( 'searchregex', 'Failed to update user.' );
 		}
 
 		return true;
 	}
 
+	/**
+	 * Users cannot be deleted, as WordPress also deletes everything they have written
+	 *
+	 * @param int $row_id Row ID.
+	 * @return WP_Error
+	 */
 	public function delete_row( $row_id ) {
-		$this->log_save( 'delete comment', $row_id );
-
-		if ( Plugin\Settings::init()->can_save() ) {
-			if ( wp_delete_user( $row_id ) ) {
-				return true;
-			}
-
-			return new \WP_Error( 'searchregex_delete', 'Failed to delete user', 401 );
-		}
-
-		return true;
+		return $this->get_delete_error();
 	}
 
 	public function autocomplete( array $column, $value ) {
@@ -115,6 +127,7 @@ class User extends Source\Source {
 		return [
 			'name' => __( 'Users', 'search-regex' ),
 			'table' => $wpdb->users,
+			'delete' => false,
 			'columns' => [
 				[
 					'column' => 'ID',

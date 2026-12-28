@@ -63,14 +63,21 @@ function SearchActions() {
 	const canCancel = useSearchStore( ( state ) => state.canCancel );
 	const resultsDirty = useSearchStore( ( state ) => state.resultsDirty );
 	const isBusy = useSearchStore( ( state ) => state.isBusy );
+	// A cancelled request may still be changing data, and a new action must not overlap it
+	const isStillWriting = useSearchStore( ( state ) => state.pendingWrites > 0 && ! state.isBusy );
+	const isSavingRow = useSearchStore( ( state ) => state.pendingRowWrites > 0 );
 	const setStatus = useSearchStore( ( state ) => state.setStatus );
 	const setResults = useSearchStore( ( state ) => state.setResults );
 	const clearExportData = useSearchStore( ( state ) => state.clearExportData );
+	const addFailedRows = useSearchStore( ( state ) => state.addFailedRows );
+	const clearFailedRows = useSearchStore( ( state ) => state.clearFailedRows );
 	const setTotals = useSearchStore( ( state ) => state.setTotals );
 	const setProgress = useSearchStore( ( state ) => state.setProgress );
 	const setIsSaving = useSearchStore( ( state ) => state.setIsSaving );
 	const setCanCancel = useSearchStore( ( state ) => state.setCanCancel );
 	const setReplaceAll = useSearchStore( ( state ) => state.setReplaceAll );
+	const setRunningSearch = useSearchStore( ( state ) => state.setRunningSearch );
+	const setShowLoading = useSearchStore( ( state ) => state.setShowLoading );
 	const mode = useSearchStore( ( state ) => state.mode );
 
 	const { action: rawAction = '', actionOption = {}, replacement = null } = search;
@@ -94,16 +101,13 @@ function SearchActions() {
 		setStatus( STATUS_IN_PROGRESS );
 		// Reset progress to initial state for new replace operation
 		setProgress( { next: false } );
+		setTotals( { matched_rows: 0, rows: 0 } );
 		clearExportData();
+		clearFailedRows();
 
-		const payload =
-			mode === 'simple'
-				? {
-						...search,
-						action: 'replace',
-						actionOption: {},
-				  }
-				: search;
+		// A new object, so it identifies this run
+		const payload = mode === 'simple' ? { ...search, action: 'replace', actionOption: {} } : { ...search };
+		setRunningSearch( payload );
 
 		performMutation.mutate(
 			{
@@ -113,11 +117,17 @@ function SearchActions() {
 			},
 			{
 				onSuccess: ( data ) => {
+					// Cancelled while waiting. Continuing would leave the form locked, with nothing to finish the run
+					if ( ! useSearchStore.getState().isSaving ) {
+						return;
+					}
+
 					// Convert API results (number row_id) to Result[] (string row_id)
 					// Export results are accumulated in useSearch and data.results is empty for exports
 					setResults( convertToResults( data.results ) );
 					setTotals( convertToSearchTotals( data.totals ) );
-					setProgress( convertToSearchProgress( data.progress ) );
+					addFailedRows( data.errors ?? [] );
+					setProgress( { ...convertToSearchProgress( data.progress ), matched: data.progress.rows ?? 0 } );
 
 					// For regex searches, keep status as IN_PROGRESS if there are more pages
 					// The sliding window in ReplaceProgress will handle the rest
@@ -126,18 +136,17 @@ function SearchActions() {
 						// Keep status as IN_PROGRESS so ReplaceProgress sliding window continues
 						setStatus( STATUS_IN_PROGRESS );
 					} else {
-						// All done - mark as complete and clear busy flags
+						// All done. ReplaceProgress stays until the user clicks Finished, which clears the
+						// other flags. Until then we are still busy, as a search would be saved
 						setStatus( data.status ?? STATUS_COMPLETE );
 						setCanCancel( false );
-						setReplaceAll( false );
-						// For export, keep isSaving=true so ReplaceProgress stays mounted
-						// long enough for the saveExport useEffect to fire
-						if ( effectiveAction !== 'export' ) {
-							setIsSaving( false );
-						}
 					}
 				},
 				onError: () => {
+					if ( ! useSearchStore.getState().isSaving ) {
+						return;
+					}
+
 					setStatus( STATUS_FAILED );
 					setIsSaving( false );
 					setCanCancel( false );
@@ -148,6 +157,9 @@ function SearchActions() {
 	};
 
 	const handleCancel = () => {
+		// Any reply still to come belongs to nothing
+		setRunningSearch( null );
+		setShowLoading( false );
 		setCanCancel( false );
 		setIsSaving( false );
 		setReplaceAll( false );
@@ -163,11 +175,24 @@ function SearchActions() {
 			{ effectiveAction !== '' && (
 				<Button
 					isDestructive
-					disabled={ ! isPerformReady( effectiveAction, effectiveActionOption, replacement ) || isBusy }
+					disabled={
+						! isPerformReady( effectiveAction, effectiveActionOption, replacement ) ||
+						isBusy ||
+						isStillWriting ||
+						isSavingRow
+					}
 					onClick={ handlePerform }
 				>
 					{ getPerformButton( effectiveAction ) }
 				</Button>
+			) }
+
+			{ isStillWriting && (
+				<>
+					&nbsp;
+					<span>{ __( 'Waiting for the cancelled action to finish…', 'search-regex' ) }</span>
+					<Spinner />
+				</>
 			) }
 
 			{ isBusy && canCancel && (

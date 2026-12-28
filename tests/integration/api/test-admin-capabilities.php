@@ -96,6 +96,9 @@ class SearchRegexAdminCapabilitiesTest extends SearchRegex_Api_Test {
 
 	public function testAdministratorSourceListIncludesSensitiveSources() {
 		$this->setNonce();
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
 
 		$names = $this->getSourceNames( $this->callApi( 'source' ) );
 
@@ -104,8 +107,8 @@ class SearchRegexAdminCapabilitiesTest extends SearchRegex_Api_Test {
 	}
 
 	public function testGroupedSourcesAndSchemaCanExcludeSensitiveSources() {
-		$names = $this->getGroupedSourceNames( Source\Manager::get_all_grouped( false ) );
-		$types = array_map( fn( $schema ) => $schema['type'], Source\Manager::get_schema( [], false ) );
+		$names = $this->getGroupedSourceNames( Source\Manager::get_all_grouped( true ) );
+		$types = array_map( fn( $schema ) => $schema['type'], Source\Manager::get_schema( [], true ) );
 
 		$this->assertContains( 'posts', $names );
 		$this->assertNotContains( 'user', $names );

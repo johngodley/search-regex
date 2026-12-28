@@ -105,7 +105,8 @@ class Autocomplete {
 	public static function get_meta( Sql\Value $table, $value ) {
 		global $wpdb;
 
-		$table = $wpdb->prefix . $table->get_value();
+		// User meta is shared across a network, and doesn't use the site prefix
+		$table = $table->get_value() === 'usermeta' ? $wpdb->usermeta : $wpdb->prefix . $table->get_value();
 
 		// phpcs:ignore
 		return $wpdb->get_results( $wpdb->prepare( "SELECT DISTINCT meta_key as id,meta_key as value FROM {$table} WHERE meta_key LIKE %s LIMIT %d", '%' . $wpdb->esc_like( $value ) . '%', Source::AUTOCOMPLETE_LIMIT ) );

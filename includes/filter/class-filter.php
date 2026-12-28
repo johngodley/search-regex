@@ -9,6 +9,7 @@ use SearchRegex\Schema;
 use SearchRegex\Source;
 use SearchRegex\Search;
 use SearchRegex\Modifier;
+use WP_Error;
 
 /**
  * Filters a search
@@ -96,6 +97,128 @@ class Filter {
 		);
 
 		return array_values( array_filter( $filters ) );
+	}
+
+	/**
+	 * Check that every filter can be used. `create()` leaves out anything it doesn't understand, which would make a search
+	 * match more than was asked for.
+	 *
+	 * @param mixed $json JSON data.
+	 * @param Schema\Schema $schema Schema for filter.
+	 * @phpstan-assert-if-true SearchFilterJson[] $json
+	 * @return true|WP_Error
+	 */
+	public static function validate( $json, Schema\Schema $schema ) {
+		if ( ! is_array( $json ) ) {
+			return self::get_error( __( 'Invalid search filters.', 'search-regex' ) );
+		}
+		if ( count( $json ) > self::MAX_AND_FILTERS ) {
+			/* translators: %d: maximum number of filters */
+			return self::get_error( sprintf( __( 'A search can have a maximum of %d filters.', 'search-regex' ), self::MAX_AND_FILTERS ) );
+		}
+
+		foreach ( $json as $filter ) {
+			if ( ! is_string( $filter['type'] ?? null ) || ! is_array( $filter['items'] ?? null ) || ! $filter['items'] ) {
+				return self::get_error( __( 'Each filter needs a source and at least one condition.', 'search-regex' ) );
+			}
+
+			$source = $schema->get_for_source( $filter['type'] );
+			if ( ! $source ) {
+				/* translators: %s: name of data source */
+				return self::get_error( sprintf( __( 'There is a filter for "%s", which is not being searched.', 'search-regex' ), $filter['type'] ) );
+			}
+
+			if ( count( $filter['items'] ) > self::MAX_OR_FILTERS ) {
+				/* translators: %d: maximum number of conditions */
+				return self::get_error( sprintf( __( 'A filter can have a maximum of %d conditions.', 'search-regex' ), self::MAX_OR_FILTERS ) );
+			}
+
+			foreach ( $filter['items'] as $item ) {
+				$name = is_string( $item['column'] ?? null ) ? $item['column'] : '';
+				$column = $source->get_column( $name );
+				if ( ! $column ) {
+					/* translators: %s: name of column */
+					return self::get_error( sprintf( __( 'There is a filter for an unknown column "%s".', 'search-regex' ), $name ) );
+				}
+
+				// Checked first, as creating a filter with the wrong type of data can crash
+				$type = self::is_well_formed( $item, $column->get_type() ) ? Type\Filter_Type::create( $item, $column ) : false;
+
+				if ( ! $type || ! $type->is_complete() ) {
+					/* translators: %s: name of column */
+					return self::get_error( sprintf( __( 'The filter for "%s" needs a valid value.', 'search-regex' ), $column->get_title() ) );
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check the operators and data types of a condition are understood. Creating the filter would replace an unknown
+	 * operator with the default, which may match the opposite rows.
+	 *
+	 * @param array<string, mixed> $item Condition.
+	 * @param string $type Column type.
+	 * @return bool
+	 */
+	private static function is_well_formed( array $item, $type ) {
+		if ( $type === 'keyvalue' ) {
+			$operators = [ 'keyLogic', 'valueLogic' ];
+			$allowed = Type\Filter_String::LOGIC;
+			$flags = [ 'keyFlags', 'valueFlags' ];
+
+			foreach ( [ 'key', 'value' ] as $name ) {
+				if ( isset( $item[ $name ] ) && ! is_scalar( $item[ $name ] ) ) {
+					return false;
+				}
+			}
+		} else {
+			$operators = [ 'logic' ];
+			$flags = [ 'flags' ];
+			$logic = [
+				'string' => Type\Filter_String::LOGIC,
+				'integer' => Type\Filter_Integer::LOGIC,
+				'member' => Type\Filter_Member::LOGIC,
+				'date' => Type\Filter_Date::LOGIC,
+			];
+			$allowed = $logic[ $type ] ?? [];
+		}
+
+		foreach ( $operators as $name ) {
+			$operator = $item[ $name ] ?? '';
+
+			// An empty operator means the default
+			if ( $operator === '' || ( $type === 'keyvalue' && $operator === 'any' ) ) {
+				continue;
+			}
+
+			if ( ! is_string( $operator ) || ! in_array( strtolower( $operator ), $allowed, true ) ) {
+				return false;
+			}
+		}
+
+		foreach ( $flags as $name ) {
+			if ( isset( $item[ $name ] ) && ! is_array( $item[ $name ] ) ) {
+				return false;
+			}
+		}
+
+		if ( $type === 'member' && isset( $item['values'] ) && is_array( $item['values'] ) ) {
+			return count( array_filter( $item['values'], 'is_scalar' ) ) === count( $item['values'] );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Get an error for a bad filter
+	 *
+	 * @param string $message Message.
+	 * @return WP_Error
+	 */
+	private static function get_error( $message ) {
+		return new WP_Error( 'searchregex_filter', $message, [ 'status' => 400 ] );
 	}
 
 	/**
@@ -194,10 +317,17 @@ class Filter {
 			foreach ( $column_values as $column => $value ) {
 				$contexts = $item->get_column_data( $column, $value, $source, $action );
 
-				if ( isset( $existing[ $column ] ) ) {
+				if ( isset( $existing[ $column ] ) && $item->has_multiple_values() ) {
+					$existing[ $column ]->merge_contexts( $contexts );
+				} elseif ( isset( $existing[ $column ] ) ) {
 					$existing[ $column ]->add_contexts_if_matching( $contexts );
 				} else {
 					$existing[ $column ] = new Search\Column( $column, $source->get_column_label( $column ), $contexts, $column_values );
+				}
+
+				// The row editor saves the list of categories and tags, so it needs all of them
+				if ( $item instanceof Type\Filter_Member && $item->has_multiple_values() ) {
+					$existing[ $column ]->show_all_contexts();
 				}
 
 				$matched_count += count(

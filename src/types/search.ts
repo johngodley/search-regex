@@ -105,6 +105,19 @@ export interface SearchProgress {
 	rows?: number;
 	next: boolean | number;
 	previous?: boolean | number | undefined;
+	cursor?: string;
+	// Matched rows handled by all pages of a bulk action
+	matched?: number;
+}
+
+/**
+ * A row that a bulk action could not save
+ */
+export interface FailedRow {
+	row_id: number;
+	source_name: string;
+	title: string;
+	message: string;
 }
 
 /**
@@ -133,6 +146,8 @@ export interface Schema {
 	type: string;
 	columns: SchemaColumn[];
 	source?: string;
+	// Rows can be deleted unless this is false
+	delete?: boolean;
 }
 
 /**

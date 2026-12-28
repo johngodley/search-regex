@@ -38,10 +38,16 @@ function getReplacement(
 		}
 	}
 
-	const globalColumn = globalReplacement.find( ( item ) => item.column === column.column_id );
-	if ( globalColumn ) {
+	// Categories and tags can be changed more than once
+	const changes = globalReplacement.filter( ( item ) => item.column === column.column_id );
+	if ( changes.length > 0 ) {
 		const schemaColumn = schema.columns.find( ( item ) => item.column === column.column_id );
-		return getReplacedColumn( column, globalColumn as any, schemaColumn as SchemaColumn );
+		// Options share their names with the preview's replacement
+		return getReplacedColumn(
+			column,
+			changes as unknown as Parameters< typeof getReplacedColumn >[ 1 ],
+			schemaColumn as SchemaColumn
+		);
 	}
 
 	return column;

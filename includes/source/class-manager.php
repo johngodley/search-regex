@@ -4,6 +4,7 @@ namespace SearchRegex\Source;
 
 use SearchRegex\Schema;
 use SearchRegex\Filter;
+use SearchRegex\Plugin;
 
 /**
  * Create Source objects
@@ -130,16 +131,16 @@ class Manager {
 	 * Get schema for a list of sources
 	 *
 	 * @param string[] $sources Sources.
-	 * @param bool $include_sensitive Include sources with sensitive data.
+	 * @param bool $only_accessible Only include sources that the current user can access.
 	 * @return list<array<string, mixed>>
 	 */
-	public static function get_schema( array $sources = [], $include_sensitive = true ) {
+	public static function get_schema( array $sources = [], $only_accessible = false ) {
 		$all = self::get_all_source_names();
 		$handlers = self::get( $all, [] );
 		$schema = [];
 
 		foreach ( $handlers as $source ) {
-			if ( ! $include_sensitive && self::is_sensitive_class( get_class( $source ) ) ) {
+			if ( $only_accessible && ! self::can_access_class( get_class( $source ) ) ) {
 				continue;
 			}
 
@@ -157,14 +158,14 @@ class Manager {
 	/**
 	 * Get all the sources grouped into 'core', 'posttype', and 'plugin' groups.
 	 *
-	 * @param bool $include_sensitive Include sources with sensitive data.
+	 * @param bool $only_accessible Only include sources that the current user can access.
 	 * @return list<SourceGroup>
 	 */
-	public static function get_all_grouped( $include_sensitive = true ) {
+	public static function get_all_grouped( $only_accessible = false ) {
 		$sources = self::get_all_sources();
 
-		if ( ! $include_sensitive ) {
-			$sources = array_filter( $sources, fn( $source ) => ! self::is_sensitive_class( $source['class'] ) );
+		if ( $only_accessible ) {
+			$sources = array_filter( $sources, fn( $source ) => self::can_access_class( $source['class'] ) );
 		}
 
 		$groups = [
@@ -259,6 +260,46 @@ class Manager {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Determine whether the current user can access a source class.
+	 *
+	 * Sensitive data is administrator-only. On multisite it also needs a network capability, as the user tables are shared
+	 * by every site, and WordPress only lets network administrators edit every option.
+	 *
+	 * @param string $class_name Source class.
+	 * @return bool
+	 */
+	public static function can_access_class( $class_name ) {
+		if ( ! self::is_sensitive_class( $class_name ) ) {
+			return true;
+		}
+
+		if ( ! Plugin\Capabilities::is_administrator() ) {
+			return false;
+		}
+
+		$is_user = is_a( $class_name, Core\User::class, true ) || is_a( $class_name, Core\User_Meta::class, true );
+
+		return ! is_multisite() || current_user_can( $is_user ? 'manage_network_users' : 'manage_network_options' );
+	}
+
+	/**
+	 * Determine whether the current user can access a registered source. An unknown source has nothing to protect, and
+	 * is left for validation to reject.
+	 *
+	 * @param string $source_name Source name.
+	 * @return bool
+	 */
+	public static function can_access_source( $source_name ) {
+		foreach ( self::get_all_sources() as $source ) {
+			if ( $source['name'] === $source_name ) {
+				return self::can_access_class( $source['class'] );
+			}
+		}
+
+		return true;
 	}
 
 	/**

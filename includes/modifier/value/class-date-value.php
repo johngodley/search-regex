@@ -4,6 +4,7 @@ namespace SearchRegex\Modifier\Value;
 
 use SearchRegex\Schema;
 use SearchRegex\Search;
+use SearchRegex\Filter;
 use SearchRegex\Modifier;
 use SearchRegex\Source;
 use SearchRegex\Context;
@@ -49,10 +50,13 @@ class Date_Value extends Modifier\Modifier {
 
 		if ( isset( $option['value'] ) ) {
 			if ( $this->operation === 'set' ) {
-				$timestamp = strtotime( (string) $option['value'] );
-				$this->value = $timestamp !== false ? $timestamp : 0;
+				// Presets from before 3.6 contain timestamps
+				$timestamp = is_int( $option['value'] ) ? $option['value'] : ( is_string( $option['value'] ) ? Filter\Type\Filter_Date::parse_date( $option['value'] ) : false );
+				// Anything that isn't a date changes nothing, rather than setting the date to 1970
+				$this->value = $timestamp !== false ? $timestamp : null;
 			} else {
-				$this->value = intval( $option['value'], 10 );
+				// A date left over from 'set' must not be read as a number
+				$this->value = is_numeric( $option['value'] ) ? intval( $option['value'], 10 ) : null;
 			}
 		}
 
@@ -68,7 +72,8 @@ class Date_Value extends Modifier\Modifier {
 			'column' => $parent_json['column'],
 			'source' => $parent_json['source'],
 			'operation' => $this->operation,
-			'value' => $this->value,
+			// No timezone, so the browser shows the same date and time that is saved
+			'value' => $this->operation === 'set' && $this->value !== null ? gmdate( 'Y-m-d\TH:i:s', $this->value ) : $this->value,
 			'unit' => $this->unit,
 		];
 	}
@@ -96,6 +101,7 @@ class Date_Value extends Modifier\Modifier {
 	 * @return integer
 	 */
 	private function get_changed_date( $unit, $date ) {
+		$amount = (int) $this->value;
 		$hour = intval( gmdate( 'G', $date ), 10 );
 		$minute = intval( gmdate( 'i', $date ), 10 );
 		$second = intval( gmdate( 's', $date ), 10 );
@@ -103,24 +109,20 @@ class Date_Value extends Modifier\Modifier {
 		$day = intval( gmdate( 'j', $date ), 10 );
 		$year = intval( gmdate( 'Y', $date ), 10 );
 
-		if ( $this->value === null ) {
-			return 0;
-		}
-
 		if ( $unit === 'second' ) {
-			$second = $this->perform_operation( $second, $this->value );
+			$second = $this->perform_operation( $second, $amount );
 		} elseif ( $unit === 'minute' ) {
-			$minute = $this->perform_operation( $minute, $this->value );
+			$minute = $this->perform_operation( $minute, $amount );
 		} elseif ( $unit === 'hour' ) {
-			$hour = $this->perform_operation( $hour, $this->value );
+			$hour = $this->perform_operation( $hour, $amount );
 		} elseif ( $unit === 'day' ) {
-			$day = $this->perform_operation( $day, $this->value );
+			$day = $this->perform_operation( $day, $amount );
 		} elseif ( $unit === 'week' ) {
-			$day = $this->perform_operation( $day, $this->value * 7 );
+			$day = $this->perform_operation( $day, $amount * 7 );
 		} elseif ( $unit === 'month' ) {
-			$month = $this->perform_operation( $month, $this->value );
+			$month = $this->perform_operation( $month, $amount );
 		} elseif ( $unit === 'year' ) {
-			$year = $this->perform_operation( $year, $this->value );
+			$year = $this->perform_operation( $year, $amount );
 		}
 
 		return mktime( $hour, $minute, $second, $month, $day, $year );
@@ -128,7 +130,7 @@ class Date_Value extends Modifier\Modifier {
 
 	public function perform( $row_id, $row_value, Source\Source $source, Search\Column $column, array $raw, $save_mode ) {
 		// Go through contexts and find the matching action that modifies it
-		if ( count( $column->get_contexts() ) === 1 ) {
+		if ( count( $column->get_contexts() ) === 1 && $this->value !== null ) {
 			$context = $column->get_contexts()[0];
 			if ( ! $context instanceof Context\Type\Value ) {
 				return $column;
@@ -142,7 +144,7 @@ class Date_Value extends Modifier\Modifier {
 				$date = $this->get_changed_date( $this->unit, intval( $mysql_date, 10 ) );
 			}
 
-			if ( $date !== $value && $date !== null ) {
+			if ( $date !== $value ) {
 				$context = new Context\Type\Replace( $value );
 				$date = gmdate( 'Y-m-d H:i:s', $date );
 				$context->set_replacement( $date, $source->convert_result_value( $this->schema, $date ) );

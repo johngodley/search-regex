@@ -52,6 +52,17 @@
 	}
 }
 
+.searchregex-replaceall__failed {
+	max-height: 300px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+
+	ul {
+		list-style: disc;
+		padding-left: 20px;
+	}
+}
+
 .rc-progress-line-path {
 	transition: stroke-dashoffset 0s ease 0s, stroke-dasharray 1s ease 0.5s, stroke linear 0.5s !important;
 }

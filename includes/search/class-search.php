@@ -19,9 +19,13 @@ use WP_Error;
  *     current: int,
  *     rows: int,
  *     previous: int|false,
- *     next: int|false
- *   }
+ *     next: int|false,
+ *     cursor?: string
+ *   },
+ *   errors?: list<SaveError>
  * }
+ *
+ * @phpstan-type SaveError array{row_id: int, source_name: string, title: string, message: string}
  */
 class Search {
 	/**
@@ -73,15 +77,20 @@ class Search {
 	 * @param int $offset Current page offset.
 	 * @param int $per_page Per page limit.
 	 * @param int $limit Max number of results.
+	 * @param string $cursor When saving, `progress.cursor` from the previous page.
 	 * @return SearchResults|WP_Error Array containing `totals`, `progress`, and `results`
 	 */
-	public function get_search_results( Action\Action $action, int $offset, int $per_page, int $limit = 0 ) {
+	public function get_search_results( Action\Action $action, int $offset, int $per_page, int $limit = 0, string $cursor = '' ) {
 		$totals = new Totals();
 
 		// Get total results
 		$result = $totals->get_totals( $this->sources );
 		if ( $result instanceof WP_Error ) {
 			return $result;
+		}
+
+		if ( $action->changes_rows() ) {
+			return $this->save_page( $action, $totals, $offset, $per_page, $cursor );
 		}
 
 		// Get the data
@@ -106,7 +115,7 @@ class Search {
 		[$next, $results] = $this->get_next_results( $totals, $offset, $per_page, $limit, $results );
 
 		return [
-			'results' => $action->should_save() ? [] : array_values( $results ),
+			'results' => array_values( $results ),
 			'totals' => $totals->to_json(),
 			'progress' => [
 				'current' => $offset,
@@ -166,6 +175,116 @@ class Search {
 	}
 
 	/**
+	 * Change one page of rows. Saving changes which rows match, and can add rows, so pages can't be found by position.
+	 * Instead the cursor remembers the last ID that was read, and the highest ID of each source when the run started,
+	 * so rows created by the run are left alone.
+	 *
+	 * @param Action\Action $action Action, in save mode.
+	 * @param Totals $totals Totals from before the save.
+	 * @param int $offset Number of rows read by earlier pages.
+	 * @param int $per_page Per page limit.
+	 * @param string $cursor Cursor from the previous page, or empty to start.
+	 * @return SearchResults|WP_Error
+	 */
+	private function save_page( Action\Action $action, Totals $totals, int $offset, int $per_page, string $cursor ) {
+		$position = $this->get_cursor_position( $cursor, $offset );
+		if ( $position instanceof WP_Error ) {
+			return $position;
+		}
+
+		[ $source_pos, $last_id, $max_ids ] = $position;
+		$rows = [];
+		$remaining = $per_page;
+		$source_count = count( $this->sources );
+
+		while ( $source_pos < $source_count && $remaining > 0 ) {
+			$found = $this->sources[ $source_pos ]->get_rows_after( $last_id, $max_ids[ $source_pos ], $remaining );
+			if ( $found instanceof WP_Error ) {
+				return $found;
+			}
+
+			if ( count( $found ) > 0 ) {
+				$rows[] = [
+					'source_pos' => $source_pos,
+					'results' => $found,
+				];
+				$last_id = intval( array_values( $found[ count( $found ) - 1 ] )[0], 10 );
+			}
+
+			if ( count( $found ) < $remaining ) {
+				++$source_pos;
+				$last_id = 0;
+			}
+
+			$remaining -= count( $found );
+		}
+
+		$errors = [];
+		$results = $this->convert_rows_to_results( $rows, $action, $errors );
+		if ( $results instanceof WP_Error ) {
+			return $results;
+		}
+
+		$progress = [
+			'current' => $offset,
+			'rows' => count( array_filter( $results ) ),
+			'previous' => false,
+			'next' => false,
+		];
+
+		if ( $source_pos < $source_count ) {
+			$progress['next'] = $offset + $per_page - $remaining;
+			$progress['cursor'] = $source_pos . ':' . $last_id . ':' . implode( ',', $max_ids );
+		}
+
+		$response = [
+			'results' => [],
+			'totals' => $totals->to_json(),
+			'progress' => $progress,
+		];
+
+		if ( count( $errors ) > 0 ) {
+			$response['errors'] = array_values( $errors );
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Read a save cursor
+	 *
+	 * @param string $cursor Cursor, or empty to start.
+	 * @param int $offset Number of rows read by earlier pages.
+	 * @return array{int, int, list<int>}|WP_Error Source position, last row ID, and the highest ID of each source
+	 */
+	private function get_cursor_position( string $cursor, int $offset ) {
+		if ( $cursor === '' && $offset === 0 ) {
+			$max_ids = [];
+
+			foreach ( $this->sources as $source ) {
+				$max_id = $source->get_max_row_id();
+				if ( $max_id instanceof WP_Error ) {
+					return $max_id;
+				}
+
+				$max_ids[] = $max_id;
+			}
+
+			return [ 0, 0, $max_ids ];
+		}
+
+		if ( preg_match( '/^(\d+):(\d+):(\d+(?:,\d+)*)$/', $cursor, $matches ) === 1 ) {
+			$max_ids = array_map( 'intval', explode( ',', $matches[3] ) );
+
+			if ( count( $max_ids ) === count( $this->sources ) ) {
+				return [ intval( $matches[1], 10 ), intval( $matches[2], 10 ), $max_ids ];
+			}
+		}
+
+		return new WP_Error( 'searchregex_cursor', __( 'To continue saving, send the cursor from the previous page.', 'search-regex' ), [ 'status' => 400 ] );
+	}
+
+	/**
 	 * Get totals for source
 	 *
 	 * @param Totals        $totals Totals.
@@ -195,7 +314,7 @@ class Search {
 			$num_rows = $totals->get_matched_rows_for_source( $source->get_type() );
 
 			// Are we within the correct result set?
-			if ( $num_rows > 0 && $current_offset + $num_rows >= $absolute_offset ) {
+			if ( $num_rows > 0 && $current_offset + $num_rows > $absolute_offset ) {
 				// Adjust for the current source offset
 				$source_offset = max( 0, $absolute_offset - $current_offset );
 
@@ -210,7 +329,8 @@ class Search {
 
 				// Subtract the rows we've read from this source. There could be rows in another source to read
 				$remaining_limit -= $source_limit;
-				$current_offset = $source_offset + count( $source_results );
+				// The position after this source, which is where the next one starts
+				$current_offset += $num_rows;
 
 				// Append to merged set
 				$results[] = [
@@ -236,9 +356,10 @@ class Search {
 	 * @internal
 	 * @param list<SearchResultData> $source_results Array of row data.
 	 * @param Action\Action $action Action\Action object.
+	 * @param array<int, SaveError> $errors Filled with the rows that could not be saved. These are not in the results.
 	 * @return array<Result|false>|WP_Error Array of results
 	 */
-	public function convert_rows_to_results( $source_results, Action\Action $action ) {
+	public function convert_rows_to_results( $source_results, Action\Action $action, array &$errors = [] ) {
 		$results = [];
 
 		// Loop over the source results, extracting the source and results for that source
@@ -256,10 +377,19 @@ class Search {
 
 				if ( $result ) {
 					if ( $action->should_save() ) {
-						$saved = $this->save_changes( $result );
+						// A delete has already happened, and only needs checking
+						$saved = $action instanceof Action\Type\Delete ? $action->take_error() : $this->save_changes( $result );
 
+						// A row that cannot be saved does not stop the others
 						if ( $saved instanceof WP_Error ) {
-							return $saved;
+							$json = $result->to_json();
+							$errors[] = [
+								'row_id' => $json['row_id'],
+								'source_name' => $json['source_name'],
+								'title' => $json['title'],
+								'message' => $saved->get_error_message(),
+							];
+							continue;
 						}
 					}
 				}
@@ -284,6 +414,11 @@ class Search {
 		$matches = Filter\Filter::get_result_matches( $source, $row, $action );
 		$row_id = intval( array_values( $row )[0], 10 );
 
+		// The row doesn't match the filters, so it must not be changed
+		if ( count( $matches ) === 0 && count( $source->get_filters() ) > 0 ) {
+			return false;
+		}
+
 		// Perform the actions, if we are saving
 		$matches = $action->perform( $row_id, $row, $source, $matches );
 		if ( $matches instanceof WP_Error ) {
@@ -300,6 +435,28 @@ class Search {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Perform an action on a single row, and save it. The action must be in save mode.
+	 *
+	 * @param int $row_id Row ID.
+	 * @param Action\Action $action Action.
+	 * @return bool|WP_Error True if saved, false if there was nothing to change, or WP_Error on error
+	 */
+	public function save_row( int $row_id, Action\Action $action ) {
+		$rows = $this->sources[0]->get_row( $row_id );
+		if ( $rows instanceof WP_Error ) {
+			return $rows;
+		}
+
+		if ( count( $rows ) === 0 ) {
+			return false;
+		}
+
+		$result = $this->convert_search_results( $action, $rows[0], $this->sources[0] );
+
+		return $result instanceof Result ? $this->save_changes( $result ) : $result;
 	}
 
 	/**

@@ -4,9 +4,7 @@ namespace SearchRegex\Api;
 
 use SearchRegex\Source;
 use SearchRegex\Search;
-use SearchRegex\Filter;
 use SearchRegex\Action;
-use SearchRegex\Schema;
 use SearchRegex\Plugin;
 use WP_REST_Request;
 use WP_Error;
@@ -44,7 +42,8 @@ class Route {
 	/**
 	 * Check source-specific access restrictions.
 	 *
-	 * User data and WordPress options are always administrator-only. Options can contain
+	 * User data and WordPress options are always administrator-only, and user data needs network access on
+	 * multisite. Options can contain
 	 * secrets such as salts and API keys, so even reading them requires administrator access.
 	 *
 	 * @param WP_REST_Request<array<string, mixed>> $request Request.
@@ -61,7 +60,7 @@ class Route {
 				continue;
 			}
 
-			if ( Source\Manager::is_sensitive_source( $source ) && ! Plugin\Capabilities::is_administrator() ) {
+			if ( ! Source\Manager::can_access_source( $source ) ) {
 				return false;
 			}
 		}
@@ -151,37 +150,7 @@ class Route {
 	 * @return array{Search\Search, Action\Action} Search and Replace objects
 	 */
 	protected function get_search_replace( $params ) {
-		$schema = new Schema\Schema( Source\Manager::get_schema( $params['source'] ) );
-		$filters = isset( $params['filters'] ) ? Filter\Filter::create( $params['filters'], $schema ) : [];
-
-		// Create the actions for the search
-		$action = Action\Action::create( $params['action'] ?? '', Action\Action::get_options( $params ), $schema );
-
-		// Convert global search to filters
-		if ( isset( $params['searchPhrase'] ) && $params['searchPhrase'] ) {
-			$filters[] = new Filter\Global_Filter( $params['searchPhrase'], $params['searchFlags'] );
-		}
-
-		// Are we doing the action for real or just a dry run?
-		if ( isset( $params['save'] ) && $params['save'] ) {
-			$action->set_save_mode( true );
-		}
-
-		// Add any view columns
-		$columns = $action->get_view_columns();
-		if ( isset( $params['view'] ) ) {
-			$columns = array_unique( [ ...$columns, ...$params['view'] ] );
-		}
-
-		$filters = Filter\Filter::get_missing_column_filters( $schema, $filters, $columns );
-
-		// Get sources
-		$sources = Source\Manager::get( $params['source'], $filters );
-
-		// Create the search, using the filters
-		$search = new Search\Search( $sources );
-
-		return [ $search, $action ];
+		return Search\Request::create( $params );
 	}
 
 	/**

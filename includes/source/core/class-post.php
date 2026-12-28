@@ -7,6 +7,7 @@ use SearchRegex\Search;
 use SearchRegex\Sql;
 use SearchRegex\Plugin;
 use SearchRegex\Filter;
+use WP_Error;
 
 /**
  * Source for posts, pages, and other custom post types
@@ -84,18 +85,18 @@ class Post extends Source\Source {
 
 	public function get_row_columns( $row_id ) {
 		$extra = [
-			$this->get_meta( get_post_meta( $row_id ) ),
+			$this->get_meta( 'postmeta', $row_id ),
 		];
 
 		$object_terms = wp_get_object_terms( $row_id, [ 'post_tag', 'category' ] );
-		if ( $object_terms instanceof \WP_Error ) {
+		if ( $object_terms instanceof WP_Error ) {
 			return $object_terms;
 		}
 
 		$extra = array_merge( $extra, $this->get_terms( $object_terms ) );
 		$columns = parent::get_row_columns( $row_id );
 
-		if ( $columns instanceof \WP_Error ) {
+		if ( $columns instanceof WP_Error ) {
 			return $columns;
 		}
 
@@ -106,18 +107,30 @@ class Post extends Source\Source {
 		$post = $this->get_columns_to_change( $changes );
 		$post['ID'] = $row_id;
 
+		$allowed = $this->check_customizer( $row_id, $post );
+		if ( $allowed instanceof WP_Error ) {
+			return $allowed;
+		}
+
+		$allowed = $this->check_meta( $changes );
+		if ( $allowed instanceof WP_Error ) {
+			return $allowed;
+		}
+
+		$allowed = $this->check_terms( $changes );
+		if ( $allowed instanceof WP_Error ) {
+			return $allowed;
+		}
+
 		$this->process_meta( $row_id, 'post', $changes );
-		$this->process_terms( $row_id, 'post', $changes );
+		$result = $this->process_terms( $row_id, 'post', $changes );
+		if ( $result instanceof WP_Error ) {
+			return $result;
+		}
 
 		if ( count( $post ) > 1 ) {
 			// wp_update_post expects slashes to be present, which are then removed
-			if ( isset( $post['post_content'] ) && is_string( $post['post_content'] ) ) {
-				$post['post_content'] = wp_slash( $post['post_content'] );
-			}
-
-			if ( isset( $post['post_excerpt'] ) && is_string( $post['post_excerpt'] ) ) {
-				$post['post_excerpt'] = wp_slash( $post['post_excerpt'] );
-			}
+			$post = $this->add_slashes( $post );
 
 			$this->log_save( 'post', $post );
 
@@ -133,7 +146,30 @@ class Post extends Source\Source {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex', 'Failed to update post.' );
+			return new WP_Error( 'searchregex', 'Failed to update post.' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check the user can change Customizer data. This is stored in a post, and WordPress changes site options when it is
+	 * published, so like options it is administrator-only. WordPress publishes each setting as the user ID stored in the
+	 * data, which could be anyone, so the user also needs `unfiltered_html` (on multisite, a network administrator).
+	 *
+	 * @param int $row_id Post ID.
+	 * @param array<string, string|null|integer> $post Post changes.
+	 * @return true|WP_Error
+	 */
+	private function check_customizer( $row_id, array $post ) {
+		$type = 'customize_changeset';
+		// Compare the post type that WordPress will store, which is not necessarily the one given to it
+		$is_customizer = get_post_type( $row_id ) === $type || sanitize_key( (string) ( $post['post_type'] ?? '' ) ) === $type;
+		$can_change = Plugin\Capabilities::is_administrator() && current_user_can( 'customize' ) && current_user_can( 'unfiltered_html' );
+
+		// There is no user when running from WP-CLI
+		if ( $is_customizer && get_current_user_id() !== 0 && ! $can_change ) {
+			return new WP_Error( 'searchregex_customizer', __( 'You do not have permission to change Customizer data.', 'search-regex' ), [ 'status' => 403 ] );
 		}
 
 		return true;
@@ -147,7 +183,7 @@ class Post extends Source\Source {
 				return true;
 			}
 
-			return new \WP_Error( 'searchregex_delete', 'Failed to delete post', 401 );
+			return new WP_Error( 'searchregex_delete', 'Failed to delete post', 401 );
 		}
 
 		return true;
@@ -196,7 +232,7 @@ class Post extends Source\Source {
 			foreach ( $filter->get_values() as $value ) {
 				$term = get_term( intval( $value, 10 ), $schema['column'] );
 
-				if ( is_object( $term ) && ! $term instanceof \WP_Error ) {
+				if ( is_object( $term ) && ! $term instanceof WP_Error ) {
 					$preload[] = [
 						'label' => $term->name,
 						'value' => $schema['column'] . '_' . (string) intval( $value, 10 ),

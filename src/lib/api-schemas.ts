@@ -132,6 +132,8 @@ const searchProgressSchema = z.object( {
 	rows: z.number().optional(),
 	next: z.union( [ z.boolean(), z.number() ] ),
 	previous: z.union( [ z.boolean(), z.number() ] ).optional(),
+	// Sent back to continue a save
+	cursor: z.string().optional(),
 } );
 
 const searchTotalsSchema = z.object( {
@@ -155,6 +157,17 @@ export const searchResponseSchema = z.object( {
 	progress: searchProgressSchema,
 	totals: searchTotalsSchema,
 	status: z.string().optional(),
+	// Rows that a save could not change
+	errors: z
+		.array(
+			z.object( {
+				row_id: z.number(),
+				source_name: z.string(),
+				title: z.string(),
+				message: z.string(),
+			} )
+		)
+		.optional(),
 } );
 
 export type SearchResponse = z.infer< typeof searchResponseSchema >;
@@ -332,7 +345,8 @@ export const settingsValuesSchema = z.object( {
 	// When startupMode is "preset" this contains the preset ID. For other
 	// modes this may be an empty string or undefined.
 	startupPreset: z.string().optional(),
-	update_notice: z.union( [ z.string(), z.literal( false ) ] ).optional(),
+	// The last version notice to be dismissed, or 0 if there isn't one
+	update_notice: z.union( [ z.string(), z.number(), z.literal( false ) ] ).optional(),
 } );
 
 export type SettingsValues = z.infer< typeof settingsValuesSchema >;

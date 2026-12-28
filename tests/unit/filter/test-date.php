@@ -99,4 +99,10 @@ class FilterDateTest extends TestCase {
 
 		$this->assertEquals( "SELECT date FROM posts WHERE date < '2001-01-01 01:01:01'", $query->get_as_sql() );
 	}
+
+	public function testDateThatIsNotTextIsInvalid() {
+		$filter = $this->getFilter( [ 'column' => 'date', 'logic' => 'equals', 'startValue' => [ 'x' ] ] );
+
+		$this->assertFalse( $filter->is_valid() );
+	}
 }

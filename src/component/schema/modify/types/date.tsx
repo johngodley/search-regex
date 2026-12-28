@@ -1,6 +1,7 @@
 import { type ChangeEvent } from 'react';
 import { __ } from '@wordpress/i18n';
 import DatePicker from '../../../../wp-plugin-components/date-picker';
+import { parseDateValue, toLocalDateString } from '../../../../lib/date';
 import Operation from '../operation';
 import { Select } from '@wp-plugin-components';
 import type { SchemaColumn, ModifyDateColumn } from '../../../../types/search';
@@ -25,18 +26,22 @@ export default function ModifyDate( { disabled, item, onChange, fixOperation }: 
 					value={ operation }
 					disabled={ disabled }
 					onChange={ ( newOperation ) =>
-						onChange( { operation: newOperation as 'set' | 'increment' | 'decrement', unit: 'second' } )
+						// A date and an amount are not interchangeable, so start again
+						onChange( {
+							operation: newOperation as 'set' | 'increment' | 'decrement',
+							unit: 'second',
+							value: '',
+						} )
 					}
 				/>
 			) }
 
 			{ ( operation === 'set' || operation === '' ) && (
 				<DatePicker
-					selected={ typeof value === 'string' ? new Date( value ) : value }
-					onChange={ ( date ) => onChange( { value: date || '' } ) }
+					selected={ value ? parseDateValue( value ) : null }
+					onChange={ ( date ) => onChange( { value: date ? toLocalDateString( date ) : '' } ) }
 					showTimeSelect
 					dateFormat="MMMM d, yyyy hh:mm"
-					withPortal={ !! fixOperation }
 				/>
 			) }
 

@@ -65,6 +65,15 @@ class Filter_Keyvalue extends Filter_Type {
 			$this->value = $item['value'];
 		}
 
+		// Without an operator a key or value must be equal. Ignoring it would match more than was asked for
+		if ( $this->key !== null ) {
+			$this->key_logic = 'equals';
+		}
+
+		if ( $this->value !== null ) {
+			$this->value_logic = 'equals';
+		}
+
 		if ( isset( $item['keyLogic'] ) && in_array( strtolower( $item['keyLogic'] ), Filter\Type\Filter_String::LOGIC, true ) ) {
 			$this->key_logic = strtolower( $item['keyLogic'] );
 		}
@@ -75,10 +84,12 @@ class Filter_Keyvalue extends Filter_Type {
 
 		if ( isset( $item['keyLogic'] ) && $item['keyLogic'] === 'any' ) {
 			$this->key = null;
+			$this->key_logic = 'any';
 		}
 
 		if ( isset( $item['valueLogic'] ) && $item['valueLogic'] === 'any' ) {
 			$this->value = null;
+			$this->value_logic = 'any';
 		}
 
 		$joiner = $schema->get_join_column();
@@ -132,6 +143,32 @@ class Filter_Keyvalue extends Filter_Type {
 		return $this->key !== null || $this->value !== null;
 	}
 
+	public function is_complete() {
+		// Without a key or a value the filter is dropped, which would match more than was asked for
+		if ( ! $this->is_valid() ) {
+			return false;
+		}
+
+		// Meta data is matched as plain text, so an expression would not find what was asked for
+		if ( $this->key_flags->is_regex() || $this->value_flags->is_regex() ) {
+			return false;
+		}
+
+		if ( $this->key !== null && ! Search\Text::is_valid_pattern( $this->key, $this->key_flags ) ) {
+			return false;
+		}
+
+		if ( $this->value !== null && ! Search\Text::is_valid_pattern( $this->value, $this->value_flags ) ) {
+			return false;
+		}
+
+		return ( $this->key_logic === 'any' || $this->key !== null ) && ( $this->value_logic === 'any' || $this->value !== null );
+	}
+
+	public function has_multiple_values() {
+		return true;
+	}
+
 	public function get_values_for_row( array $row ) {
 		if ( isset( $row['meta_id'] ) && $this->join_key !== null ) {
 			if ( $row['meta_id'] === '0' ) {
@@ -158,11 +195,11 @@ class Filter_Keyvalue extends Filter_Type {
 		if ( $this->is_valid() ) {
 			$wheres = [];
 
-			if ( $this->key && $this->join_key !== null ) {
+			if ( $this->key !== null && $this->join_key !== null ) {
 				$wheres[] = new Sql\Where\Where_String( new Sql\Select\Select( Sql\Value::table( $this->join_key->get_table() ), Sql\Value::column( $this->schema->get_column() . '_key' ), Sql\Value::column( 'meta' ) ), $this->key_logic, $this->key, $this->key_flags );
 			}
 
-			if ( $this->value && $this->join_value !== null ) {
+			if ( $this->value !== null && $this->join_value !== null ) {
 				$wheres[] = new Sql\Where\Where_String( new Sql\Select\Select( Sql\Value::table( $this->join_value->get_table() ), Sql\Value::column( $this->schema->get_column() . '_value' ), Sql\Value::column( 'meta' ) ), $this->value_logic, $this->value, $this->value_flags );
 			}
 
@@ -174,58 +211,26 @@ class Filter_Keyvalue extends Filter_Type {
 	}
 
 	public function get_column_data( $column, $value, Source\Source $source, Action\Action $action ) {
-		$meta_contexts = [];
 		$raw_values = array_values( array_filter( explode( ',', $value ), fn( $v ) => $v !== '' ) );
 		if ( count( $raw_values ) === 0 ) {
 			return [];
 		}
 
-		$raw_values = array_map( 'intval', $raw_values );
-		$meta_values = [];
-		if ( $this->join_key !== null ) {
-			$meta_values = $this->join_key->get_values( $raw_values );
-		} elseif ( $this->join_value !== null ) {
-			$meta_values = $this->join_value->get_values( $raw_values );
+		$join = $this->join_key ?? $this->join_value;
+		if ( $join === null ) {
+			return [];
 		}
 
-		foreach ( $raw_values as $pos => $raw_value ) {
-			$meta_contexts[ $raw_value ] = [
-				'key' => [],
-				'value' => [],
-			];
+		// Group by key, so the order is the same as the WordPress meta functions
+		$pairs = [];
+		foreach ( $join->get_values( array_map( 'intval', $raw_values ) ) as $row ) {
+			$key = $this->get_value_context( $source, $action, $this->key, $this->key_logic, $this->key_flags, $row->meta_key );
+			$value = $this->get_value_context( $source, $action, $this->value, $this->value_logic, $this->value_flags, (string) $row->meta_value );
 
-			// Get the key
-			if ( $this->join_key ) {
-				$context = $this->get_value_context( $source, $action, $this->schema->get_column() . '_key', $meta_values[ $pos ]->meta_key );
-
-				if ( count( $context ) > 0 ) {
-					$meta_contexts[ $raw_value ]['key'] = $context[0];
-				}
-			}
-
-			// Get the value
-			if ( $this->join_value ) {
-				$context = $this->get_value_context( $source, $action, $this->schema->get_column() . '_value', $meta_values[ $pos ]->meta_value );
-
-				if ( count( $context ) > 0 ) {
-					$meta_contexts[ $raw_value ]['value'] = $context[0];
-				}
-			}
+			$pairs[ $row->meta_key ][] = new Context\Type\Pair( $key, $value, intval( $row->meta_id, 10 ), $row->meta_key, (string) $row->meta_value );
 		}
 
-		// Merge the contexts together
-		$contexts = [];
-		foreach ( $meta_contexts as $context ) {
-			if ( $this->join_key && $this->join_value && $context['key'] instanceof Context\Type\Value && $context['value'] instanceof Context\Type\Value ) {
-				$contexts[] = new Context\Type\Pair( $context['key'], $context['value'] );
-			} elseif ( $this->join_key !== null ) {
-				$contexts[] = $context['key'];
-			} elseif ( $this->join_value !== null ) {
-				$contexts[] = $context['value'];
-			}
-		}
-
-		$contexts = array_filter( $contexts );
+		$contexts = array_merge( [], ...array_values( $pairs ) );
 
 		foreach ( $contexts as $pos => $context ) {
 			$context->set_context_id( $pos );
@@ -235,25 +240,20 @@ class Filter_Keyvalue extends Filter_Type {
 	}
 
 	/**
-	 * Get contexts for a value
+	 * Get context for a key or value
 	 *
 	 * @param Source\Source $source Source.
 	 * @param Action\Action $action Action.
-	 * @param string $column Column.
+	 * @param string|null $match_value Value to match, or null if anything matches.
+	 * @param string $logic Logic.
+	 * @param Search\Flags $flags Flags.
 	 * @param string $label Label.
-	 * @return Context\Context[]
+	 * @return Context\Context
 	 */
-	private function get_value_context( Source\Source $source, Action\Action $action, $column, $label ) {
-		// We can shortcut equals or notequals
-		if ( $column === $this->schema->get_column() . '_key' && $this->key !== null ) {
-			return $this->get_value( $source, $action, $this->key_logic, $this->key, $this->key_flags, $label );
-		}
+	private function get_value_context( Source\Source $source, Action\Action $action, $match_value, $logic, Search\Flags $flags, $label ) {
+		$contexts = $match_value === null ? [] : $this->get_value( $source, $action, $logic, $match_value, $flags, $label );
 
-		if ( $this->value !== null ) {
-			return $this->get_value( $source, $action, $this->value_logic, $this->value, $this->value_flags, $label );
-		}
-
-		return [];
+		return $contexts[0] ?? $this->get_unmatched_context( $source, $label, $label )[0];
 	}
 
 	/**

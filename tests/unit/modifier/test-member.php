@@ -5,8 +5,11 @@
  * @package Search_Regex
  */
 
+use SearchRegex\Context;
 use SearchRegex\Modifier;
 use SearchRegex\Schema;
+use SearchRegex\Search;
+use SearchRegex\Source;
 
 class ModifierMemberTest extends TestCase {
 	public static function setUpBeforeClass(): void {
@@ -76,6 +79,27 @@ class ModifierMemberTest extends TestCase {
 		$json = $modifier->to_json();
 
 		$this->assertEquals( [], $json['values'] );
+	}
+
+	public static function provide_nothing_chosen() {
+		return [
+			'saved to a preset and loaded' => [ [] ],
+			'choice removed' => [ [ 'values' => [] ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider provide_nothing_chosen
+	 */
+	public function testBulkReplaceWithNothingChosenKeepsMembers( $options ) {
+		$modifier = $this->getModifier( $options );
+		$reloaded = $this->getModifier( $modifier->to_json() );
+		$column = new Search\Column( 'column', 'Label', [ new Context\Type\Value( 19 ) ], [] );
+		$source = Source\Manager::get( [ 'posts' ], [] )[0];
+
+		$result = $reloaded->perform( 1, [ 19 ], $source, $column, [], true );
+
+		$this->assertInstanceOf( Context\Type\Value::class, $result->get_contexts()[0] );
 	}
 
 	public function testStringValuesInArray() {

@@ -5,7 +5,15 @@ namespace SearchRegex\Search;
 use SearchRegex\Context;
 
 class Column {
+	/**
+	 * Maximum number of contexts to display. All of them are needed when saving.
+	 */
 	const CONTEXT_LIMIT = 20;
+
+	/**
+	 * Display every context, however many there are
+	 */
+	private bool $show_all = false;
 
 	/**
 	 * Column ID
@@ -98,6 +106,30 @@ class Column {
 	}
 
 	/**
+	 * Merge the contexts of a column that has several values, where each context is a different value. Every value is
+	 * kept, matched or not, as they are all needed when saving.
+	 *
+	 * @param array<Context\Context> $contexts Contexts.
+	 * @return void
+	 */
+	public function merge_contexts( array $contexts ) {
+		$merged = $this->contexts;
+
+		foreach ( $contexts as $context ) {
+			foreach ( $merged as $pos => $existing ) {
+				if ( $existing->is_same_item( $context ) ) {
+					$merged[ $pos ] = $existing->merge( $context );
+					continue 2;
+				}
+			}
+
+			$merged[] = $context;
+		}
+
+		$this->set_contexts( $merged );
+	}
+
+	/**
 	 * Add contexts to the column, ensuring we don't have duplicates
 	 *
 	 * @param array<Context\Context> $contexts Contexts.
@@ -124,7 +156,6 @@ class Column {
 		}
 
 		$this->context_count = count( $this->contexts );
-		$this->contexts = array_slice( $this->contexts, 0, self::CONTEXT_LIMIT );
 	}
 
 	/**
@@ -135,7 +166,18 @@ class Column {
 	 */
 	public function set_contexts( array $contexts ) {
 		$this->contexts = [];
+		$this->match_count = 0;
 		$this->add_contexts( $contexts );
+	}
+
+	/**
+	 * Don't limit the contexts that are displayed. Needed when the client saves back the list that it was given, as
+	 * anything missing from it would be removed.
+	 *
+	 * @return void
+	 */
+	public function show_all_contexts() {
+		$this->show_all = true;
 	}
 
 	/**
@@ -149,7 +191,7 @@ class Column {
 			'column_label' => $this->column_label,
 			'contexts' => array_map(
 				fn( $item ) => $item->to_json(),
-				$this->contexts
+				$this->show_all ? $this->contexts : array_slice( $this->contexts, 0, self::CONTEXT_LIMIT )
 			),
 			'context_count' => $this->context_count,
 			'match_count' => $this->match_count,

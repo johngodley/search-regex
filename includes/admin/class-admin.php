@@ -220,12 +220,11 @@ class Admin {
 	 * @return array<string, mixed>
 	 */
 	private function get_preload_data() {
-		$is_administrator = Plugin\Capabilities::is_administrator();
-		$schema = Source\Manager::get_schema( [], $is_administrator );
+		$schema = Source\Manager::get_schema( [], true );
 		$presets = Search\Preset::get_available();
 
 		return [
-			'sources' => Source\Manager::get_all_grouped( $is_administrator ),
+			'sources' => Source\Manager::get_all_grouped( true ),
 			'presets' => $presets,
 			'schema' => $schema,
 			'labels' => $this->get_preload_labels( $presets ),

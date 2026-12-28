@@ -6,14 +6,15 @@ use SearchRegex\Sql;
 use SearchRegex\Action;
 use SearchRegex\Source;
 use SearchRegex\Schema;
+use DateTimeZone;
 
 /**
  * Filter a date column.
  *
  * @phpstan-type DateFilterItem array{
  *   column?: string,
- *   startValue?: string,
- *   endValue?: string,
+ *   startValue?: string|int,
+ *   endValue?: string|int,
  *   logic?: 'equals'|'notequals'|'greater'|'less'|'range'
  * }
  */
@@ -49,11 +50,11 @@ class Filter_Date extends Filter_Type {
 		parent::__construct( $item, $schema );
 
 		if ( isset( $item['startValue'] ) ) {
-			$this->start_value = strtotime( $item['startValue'] );
+			$this->start_value = $this->get_timestamp( $item['startValue'] );
 		}
 
 		if ( isset( $item['endValue'] ) ) {
-			$this->end_value = strtotime( $item['endValue'] );
+			$this->end_value = $this->get_timestamp( $item['endValue'] );
 		}
 
 		if ( isset( $item['logic'] ) && in_array( strtolower( $item['logic'] ), self::LOGIC, true ) ) {
@@ -61,11 +62,40 @@ class Filter_Date extends Filter_Type {
 		}
 	}
 
+	/**
+	 * Get a date as a timestamp
+	 *
+	 * @param mixed $date Date. Presets from before 3.6 contain timestamps.
+	 * @return int|false
+	 */
+	private function get_timestamp( $date ) {
+		if ( is_int( $date ) ) {
+			return $date;
+		}
+
+		return is_string( $date ) ? self::parse_date( $date ) : false;
+	}
+
+	/**
+	 * Get the timestamp of a date string. A date without a timezone is UTC, whatever PHP's default timezone has been set to,
+	 * as that is how it is written back.
+	 *
+	 * @param string $date Date.
+	 * @return int|false
+	 */
+	public static function parse_date( string $date ) {
+		// An empty string would otherwise be the current time
+		$parsed = trim( $date ) === '' ? false : date_create( $date, new DateTimeZone( 'UTC' ) );
+
+		return $parsed === false ? false : $parsed->getTimestamp();
+	}
+
 	public function to_json() {
 		return [
 			'column' => $this->schema->get_column(),
-			'startValue' => $this->start_value,
-			'endValue' => $this->end_value,
+			// No timezone, so the browser shows the same date and time that is compared
+			'startValue' => $this->start_value === false ? null : gmdate( 'Y-m-d\TH:i:s', $this->start_value ),
+			'endValue' => $this->end_value === false ? null : gmdate( 'Y-m-d\TH:i:s', $this->end_value ),
 			'logic' => $this->logic,
 		];
 	}

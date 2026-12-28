@@ -98,6 +98,10 @@ class Export extends Action\Action {
 			}, $results['results']
 		);
 
+		if ( $this->format === 'sql' ) {
+			$results['results'] = array_values( array_filter( $results['results'], fn( $sql ) => $sql !== '' ) );
+		}
+
 		return $results;
 	}
 
@@ -118,12 +122,27 @@ class Export extends Action\Action {
 	}
 
 	/**
-	 * Convert Result to SQL
+	 * Convert Result to SQL. This is empty if there are no columns from the table.
 	 *
 	 * @param Search\Result $result Result.
 	 * @return string
 	 */
 	private function convert_to_sql( Search\Result $result ) {
+		// Joined columns, such as categories and meta data, are in other tables
+		$columns = array_values(
+			array_filter(
+				$result->get_columns(), function ( $column ) {
+					$column_schema = $this->schema->get_column( $column->get_column_id() );
+
+					return $column_schema === null || $column_schema->get_join_column() === '';
+				}
+			)
+		);
+
+		if ( count( $columns ) === 0 ) {
+			return '';
+		}
+
 		$values = array_map(
 			function ( $column ) {
 				global $wpdb;
@@ -134,13 +153,14 @@ class Export extends Action\Action {
 					return $wpdb->prepare( '%d', $column->get_value() );
 				}
 
-				return $wpdb->prepare( '%s', $column->get_value() );
-			}, $result->get_columns()
+				// WordPress swaps % for a placeholder, which is only removed when it runs the query
+				return $wpdb->remove_placeholder_escape( $wpdb->prepare( '%s', $column->get_value() ) );
+			}, $columns
 		);
 
 		$names = array_map(
 			fn( $column ) => Sql\Value::column( $column->get_column_id() )->get_value(),
-			$result->get_columns()
+			$columns
 		);
 
 		return "INSERT INTO {$this->schema->get_table()} (" . implode( ', ', $names ) . ') VALUES(' . implode( ', ', $values ) . ');';
@@ -194,7 +214,8 @@ class Export extends Action\Action {
 			return '';
 		}
 
-		if ( false === fputcsv( $handle, $csv ) ) {
+		// PHP has its own escape character that isn't part of CSV, and lets a value break out of its cell
+		if ( false === fputcsv( $handle, $csv, ',', '"', '' ) ) {
 			// phpcs:ignore
 			fclose( $handle );
 			return '';

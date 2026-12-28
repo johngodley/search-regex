@@ -11,7 +11,7 @@ class User_Meta extends Meta {
 	public function get_table_name() {
 		global $wpdb;
 
-		return $wpdb->prefix . 'usermeta';
+		return $wpdb->usermeta;
 	}
 
 	public function get_table_id() {

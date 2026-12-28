@@ -15,7 +15,7 @@ function PresetEntry( props: PresetEntryProps ) {
 	const { search, name, tags } = preset;
 	const { searchPhrase = '', filters = [], action } = search;
 	const replacement = search.replacement ?? '';
-	const description = getActions( true, true ).find( ( item ) => item.value === action );
+	const description = getActions( true, true, true ).find( ( item ) => item.value === action );
 
 	return (
 		<>

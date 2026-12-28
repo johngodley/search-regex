@@ -1,6 +1,6 @@
 {
 	"name": "search-regex",
-	"version": "3.5.1",
+	"version": "3.6.0",
 	"description": "Adds search and replace functionality across posts, pages, comments, and meta-data, with full regular expression support",
 	"main": "search-regex.php",
 	"sideEffects": [
@@ -25,7 +25,8 @@
 		"start": "wp-scripts start",
 		"test": "pnpm test:js && pnpm test:unit && pnpm test:integration",
 		"test:unit": "composer run test-unit",
-		"test:integration": "wp-env run cli --env-cwd=wp-content/plugins/search-regex composer run test-integration",
+		"test:integration": "wp-env run cli --env-cwd=wp-content/plugins/search-regex env WORDPRESS_TABLE_PREFIX=phpunit_ composer run test-integration",
+		"test:integration:multisite": "wp-env run cli --env-cwd=wp-content/plugins/search-regex env WP_MULTISITE=1 WORDPRESS_TABLE_PREFIX=phpunit_ composer run test-integration",
 		"test:js": "wp-scripts test-unit-jest",
 		"doc": "redocly build-docs dev/openapi.yaml -o release/api-doc.html",
 		"update": "pnpm update",

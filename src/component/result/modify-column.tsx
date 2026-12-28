@@ -1,3 +1,4 @@
+import { parseDateValue } from '../../lib/date';
 import type { ResultColumn, SchemaColumn, Match } from '../../types/search';
 
 interface IntegerReplacement {
@@ -19,12 +20,14 @@ interface StringReplacement {
 }
 
 interface MemberReplacement {
-	values?: string[];
+	values?: Array< string | number >;
 	label?: string[];
 }
 
 interface DateReplacement {
-	value?: Date;
+	// A preset provides the date as a string
+	value?: Date | string;
+	operation?: string;
 }
 
 interface KeyValueItems {
@@ -115,13 +118,14 @@ function replaceListColumn( context: ContextValue, replacement: Replacement, sch
 		};
 	}
 
+	// Columns with several values, such as categories, are handled as a list
 	if (
 		schema.type === 'member' &&
 		replacement.values &&
 		replacement.values[ 0 ] !== context.value &&
-		schema.api !== 'api'
+		schema.options !== 'api'
 	) {
-		const options = Array.isArray( schema.api ) ? schema.api : [];
+		const options = Array.isArray( schema.options ) ? schema.options : [];
 		const replacementValue = replacement.values?.[ 0 ];
 		const option = replacementValue ? options.find( ( item ) => item.value === replacementValue ) : undefined;
 
@@ -133,10 +137,18 @@ function replaceListColumn( context: ContextValue, replacement: Replacement, sch
 	}
 
 	if ( schema.type === 'date' && replacement.value ) {
+		// An increment or decrement is an amount, so the new date isn't known here
+		if ( replacement.operation === 'increment' || replacement.operation === 'decrement' ) {
+			return {};
+		}
+
+		const date = parseDateValue( replacement.value );
+		const label = date.toDateString() + ' ' + date.toLocaleTimeString();
+
 		return {
 			type: 'replace',
-			replacement_value: replacement.value.toDateString() + ' ' + replacement.value.toLocaleTimeString(),
-			replacement_label: replacement.value.toDateString() + ' ' + replacement.value.toLocaleTimeString(),
+			replacement_value: label,
+			replacement_label: label,
 		};
 	}
 
@@ -194,43 +206,56 @@ function replaceListColumn( context: ContextValue, replacement: Replacement, sch
 	return {};
 }
 
-function replaceListContext( contexts: any[], replacement: Replacement, schema: SchemaColumn ): any[] {
-	if ( schema.type === 'member' && schema.api === 'api' ) {
-		const removed = contexts
-			.filter( ( item ) => item.type !== 'empty' )
-			.filter( ( context ) => replacement.values?.indexOf( context.value ) === -1 );
-		const existing = contexts
-			.filter( ( context ) => replacement.values?.indexOf( context.value ) !== -1 )
-			.filter( ( item ) => item.type !== 'empty' );
-		const added = ( replacement.values || [] )
-			.map( ( item, pos ) => {
-				const found = existing.find( ( context ) => context.value === item );
-				if ( ! found ) {
-					return {
-						type: 'add',
-						value: item,
-						value_label: ( replacement.label && replacement.label[ pos ] ) || item,
-					};
-				}
+/**
+ * Preview a column with several values. The result may already contain changes, so these are worked out again from the
+ * values it has now.
+ *
+ * @param contexts    Values of the column.
+ * @param replacement A list of bulk changes, or the new list of values from editing a row.
+ * @return Values to keep, remove, and add.
+ */
+function getMemberContexts( contexts: any[], replacement: Replacement | Replacement[] ): any[] {
+	const existing = contexts.filter( ( item ) => item.type !== 'empty' );
+	const original = existing.filter( ( item ) => item.type !== 'add' ).map( ( item ) => String( item.value ) );
+	const labels = new Map< string, string >();
 
-				return false;
-			} )
-			.filter( Boolean );
-
-		return [
-			...existing,
-			...removed.map( ( item ) => ( {
-				type: 'delete',
-				value: item.value,
-				value_label: item.value_label,
-			} ) ),
-			...added,
-		].map( ( context, pos ) => ( {
-			...context,
-			context_id: pos,
-		} ) );
+	for ( const item of existing ) {
+		labels.set( String( item.value ), item.value_label );
+		if ( item.replacement !== undefined ) {
+			labels.set( String( item.replacement ), item.replacement_label );
+		}
 	}
 
+	let final = original;
+	for ( const change of Array.isArray( replacement ) ? replacement : [ replacement ] ) {
+		const values = ( change.values ?? [] ).map( String );
+		values.forEach( ( value, pos ) => {
+			const label = change.label?.[ pos ];
+			if ( label ) {
+				labels.set( value, label );
+			}
+		} );
+
+		if ( change.operation === 'include' ) {
+			final = [ ...final, ...values.filter( ( value ) => ! final.includes( value ) ) ];
+		} else if ( change.operation === 'exclude' ) {
+			final = final.filter( ( value ) => ! values.includes( value ) );
+		} else if ( values.length > 0 || ! Array.isArray( replacement ) ) {
+			// In a bulk change an empty list means nothing is chosen. When editing a row it removes everything
+			final = values;
+		}
+	}
+
+	const item = ( type: string, value: string ) => ( { type, value, value_label: labels.get( value ) || value } );
+
+	return [
+		...original.filter( ( value ) => final.includes( value ) ).map( ( value ) => item( 'value', value ) ),
+		...original.filter( ( value ) => ! final.includes( value ) ).map( ( value ) => item( 'delete', value ) ),
+		...final.filter( ( value ) => ! original.includes( value ) ).map( ( value ) => item( 'add', value ) ),
+	].map( ( context, pos ) => ( { ...context, context_id: pos } ) );
+}
+
+function replaceListContext( contexts: any[], replacement: Replacement, schema: SchemaColumn ): any[] {
 	if ( schema.type === 'keyvalue' && replacement.items ) {
 		const items = replacement.items || [];
 
@@ -302,21 +327,29 @@ function replaceListContext( contexts: any[], replacement: Replacement, schema: 
 
 export function getReplacedColumn(
 	column: ResultColumn,
-	replacement: Replacement | null,
+	replacement: Replacement | Replacement[] | null,
 	columnSchema: SchemaColumn
 ): ResultColumn {
 	if ( ! replacement ) {
 		return column;
 	}
 
-	const newContexts = replaceListContext(
-		( column.contexts as any[] ).map( ( context ) => ( {
-			...context,
-			...replaceListColumn( context, replacement, columnSchema ),
-		} ) ),
-		replacement,
-		columnSchema
-	);
+	let newContexts;
+
+	if ( columnSchema.type === 'member' && columnSchema.options === 'api' ) {
+		newContexts = getMemberContexts( column.contexts as any[], replacement );
+	} else {
+		// Only the first bulk change to a column with a single value is made
+		const single = Array.isArray( replacement ) ? replacement[ 0 ]! : replacement;
+		newContexts = replaceListContext(
+			( column.contexts as any[] ).map( ( context ) => ( {
+				...context,
+				...replaceListColumn( context, single, columnSchema ),
+			} ) ),
+			single,
+			columnSchema
+		);
+	}
 
 	return {
 		...column,
@@ -341,12 +374,13 @@ export function hasValue( replacement: Replacement | null, column: ResultColumn,
 	if ( columnSchema.type === 'integer' ) {
 		return (
 			! isNaN( parseInt( replacement.value || '', 10 ) ) &&
-			parseInt( ( column.contexts[ 0 ] as any ).value, 10 ) !== parseInt( replacement.value || '', 10 )
+			parseInt( ( column.contexts[ 0 ] as any )?.value, 10 ) !== parseInt( replacement.value || '', 10 )
 		);
 	}
 
 	if ( columnSchema.type === 'member' ) {
-		return !! ( replacement.values && replacement.values[ 0 ] !== ( column.contexts[ 0 ] as any ).value );
+		// There may be no values yet
+		return !! ( replacement.values && replacement.values[ 0 ] !== ( column.contexts[ 0 ] as any )?.value );
 	}
 
 	if ( columnSchema.type === 'keyvalue' && replacement.items ) {

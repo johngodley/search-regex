@@ -192,6 +192,9 @@ function SearchResults() {
 					// Increment request count AFTER updating progress to trigger next request with fresh data
 					setRequestCount( ( prev ) => prev + 1 );
 				},
+				onError: () => {
+					setStatus( STATUS_FAILED );
+				},
 			}
 		);
 	};

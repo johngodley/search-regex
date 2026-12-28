@@ -39,8 +39,7 @@ class ModifierDateTest extends TestCase {
 		$json = $modifier->to_json();
 
 		$this->assertEquals( 'set', $json['operation'] );
-		// Date strings are converted to timestamps when operation is 'set'
-		$this->assertEquals( strtotime( '2020-01-01 01:01:01' ), $json['value'] );
+		$this->assertEquals( '2020-01-01T01:01:01', $json['value'] );
 	}
 
 	public function testIncrementOperation() {
@@ -89,6 +88,30 @@ class ModifierDateTest extends TestCase {
 			$json = $modifier->to_json();
 			$this->assertEquals( $unit, $json['unit'] );
 		}
+	}
+
+	public function testDateDoesNotMoveWithTheDefaultTimezone() {
+		$previous = date_default_timezone_get();
+		date_default_timezone_set( 'America/New_York' );
+
+		$json = $this->getModifier( [ 'operation' => 'set', 'value' => '2026-06-15T13:00:00' ] )->to_json();
+		$again = $this->getModifier( $json )->to_json();
+		date_default_timezone_set( $previous );
+
+		$this->assertSame( '2026-06-15T13:00:00', $again['value'] );
+	}
+
+	public static function provide_bad_amounts() {
+		return [ [ '' ], [ '2026-12-28T10:00:00.000Z' ] ];
+	}
+
+	/**
+	 * @dataProvider provide_bad_amounts
+	 */
+	public function testIncrementNeedsANumber( $value ) {
+		$modifier = $this->getModifier( [ 'operation' => 'increment', 'value' => $value ] );
+
+		$this->assertNull( $modifier->to_json()['value'] );
 	}
 
 	public function testBadOperationDefaultsToSet() {

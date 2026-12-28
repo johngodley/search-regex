@@ -4,6 +4,7 @@ import SearchForm from './search-form';
 import SearchResults from './search-results';
 import SearchActions from './search-actions';
 import ReplaceProgress from '../../component/replace-progress';
+import FailedRows from '../../component/replace-progress/failed-rows';
 import { Notice } from '@wp-plugin-components';
 import {
 	useSearchStore,
@@ -30,6 +31,8 @@ function SearchReplace() {
 	const setSearchDirection = useSearchStore( ( state ) => state.setSearchDirection );
 	const setCumulativeMatchedRows = useSearchStore( ( state ) => state.setCumulativeMatchedRows );
 	const updateSearchUrl = useSearchStore( ( state ) => state.updateSearchUrl );
+	const setRunningSearch = useSearchStore( ( state ) => state.setRunningSearch );
+	const clearFailedRows = useSearchStore( ( state ) => state.clearFailedRows );
 
 	const searchMutation = useSearch();
 
@@ -38,6 +41,7 @@ function SearchReplace() {
 
 		// Clear previous results and reset cumulative counter
 		setResults( [] );
+		clearFailedRows();
 		setResultsDirty( false );
 		setCumulativeMatchedRows( 0 );
 		setShowLoading( true );
@@ -51,15 +55,24 @@ function SearchReplace() {
 
 		setStatus( STATUS_IN_PROGRESS );
 
+		// A new object, so it identifies this run
+		const payload = { ...searchValues };
+		setRunningSearch( payload );
+		// False once cancelled, or something else has been started
+		const isCurrent = () => useSearchStore.getState().runningSearch === payload;
+
 		// Perform search
 		searchMutation.mutate(
 			{
-				...searchValues,
+				...payload,
 				page: 0,
 				searchDirection: searchDirection || SEARCH_FORWARD,
 			},
 			{
 				onSuccess: ( data ) => {
+					if ( ! isCurrent() ) {
+						return;
+					}
 					// ✨ Data is already validated by Zod in useSearch hook
 					// Convert API results (number row_id) to Result[] (string row_id)
 					setResults( convertToResults( data.results ) );
@@ -70,6 +83,10 @@ function SearchReplace() {
 					setCanCancel( false );
 				},
 				onError: () => {
+					if ( ! isCurrent() ) {
+						return;
+					}
+
 					setStatus( STATUS_FAILED );
 					setShowLoading( false );
 					setCanCancel( false );
@@ -93,6 +110,8 @@ function SearchReplace() {
 
 			{ status !== null && status !== STATUS_FAILED && isSaving && <ReplaceProgress /> }
 			{ status !== null && status !== STATUS_FAILED && ! isSaving && <SearchResults /> }
+			{ /* Outside the progress, as rows may have failed before an action was cancelled or stopped */ }
+			<FailedRows />
 		</>
 	);
 }

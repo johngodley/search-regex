@@ -3,7 +3,7 @@ Contributors: johnny5
 Donate link: http://searchregex.com/donation/
 Tags: search, replace, regex, regular expression, database
 Tested up to: 7.2
-Stable tag: 3.5.1
+Stable tag: 3.6.0
 License: GPLv3
 
 Search Regex adds a powerful set of search and replace functions to WordPress posts, pages, custom post types, and other data.
@@ -126,7 +126,31 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 = 3.5 =
 * Changes to optional capabilities system
 
+= 3.6 =
+* Requires WordPress 6.7. Users can no longer be deleted, options are limited to network administrators on multisite, and SQL exports leave out joined columns such as categories and meta
+
 == Changelog ==
+
+= 3.6.0 - December 2026 =
+* Users can no longer be deleted, as this also deletes everything they have written
+* Various improvements to capabilities
+* Fix bulk actions changing too many or too few rows
+* Fix bulk actions stopping at the first row that cannot be saved. Rows that cannot be saved or deleted are now listed
+* Fix 'Modify Matches' removing all categories or tags when none are chosen
+* A meta filter for any key and any value is now an error, instead of being ignored
+* Fix replacing a category or tag with one that does not exist removing it
+* Fix a date being changed by the wrong amount after switching from 'Set Value'
+* Fix switching tabs during a bulk action repeating some of the changes
+* Fix only the first change being made when changing meta data, categories, or tags twice
+* Fix 'Run Action' skipping rows when the hook changes what matches
+* Fix a cancelled search replacing the progress of a later action
+* Fix the form staying locked, or showing 'Cancel', after a bulk action has ended
+* Fix WP-CLI '--limit' counting rows that cannot be replaced
+* Fix dates being saved and searched in UTC instead of as they were picked
+* Fix a meta value in the row editor no longer overwrites other values with the same key
+* Fix error when saving settings before dismissing the version notice
+* Fix progress not showing when an action finishes in one request
+* Fix rows being skipped and repeated when searching three or more sources
 
 = 3.5.1 - October 6th 2026 =
 * Fix security issue with serialized user meta (found by R3D)

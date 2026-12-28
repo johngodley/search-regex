@@ -201,6 +201,9 @@ class SensitiveSourcePermissionsApiTest extends SearchRegex_Api_Test {
 		global $wpdb;
 
 		$this->setNonce();
+		if ( is_multisite() ) {
+			grant_super_admin( get_current_user_id() );
+		}
 		$option_id = $wpdb->get_var( "SELECT option_id FROM {$wpdb->options} WHERE option_name='blogname'" );
 
 		$requests = [
@@ -221,11 +224,17 @@ class SensitiveSourcePermissionsApiTest extends SearchRegex_Api_Test {
 	}
 
 	private function getSensitiveRequests() {
-		return [
-			[ 'search', [ 'source' => [ 'user' ] ], 'POST' ],
-			[ 'search', [ 'source' => [ 'options' ] ], 'POST' ],
+		$requests = [
 			[ 'search', [ 'source' => [ 'posts' ], 'action' => 'action', 'actionOption' => [ 'hook' => 'searchregex_test_hook' ], 'save' => true ], 'POST' ],
 		];
+
+		// Users and options also need network access on multisite
+		if ( ! is_multisite() ) {
+			$requests[] = [ 'search', [ 'source' => [ 'user' ] ], 'POST' ];
+			$requests[] = [ 'search', [ 'source' => [ 'options' ] ], 'POST' ];
+		}
+
+		return $requests;
 	}
 
 	private function assertSensitiveAccess( $expected ) {

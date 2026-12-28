@@ -127,6 +127,15 @@ abstract class Action {
 	}
 
 	/**
+	 * Can performing this action change which rows match? If so, pages are read by row ID, as positions move.
+	 *
+	 * @return bool
+	 */
+	public function changes_rows() {
+		return $this->should_save();
+	}
+
+	/**
 	 * Debug helper function. Logs an action.
 	 *
 	 * @param string $title Log title.

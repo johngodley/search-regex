@@ -52,6 +52,11 @@ class Run extends Action {
 		return false;
 	}
 
+	public function changes_rows() {
+		// The hook can do anything, including deleting the row
+		return $this->save;
+	}
+
 	/**
 	 * @param int $row_id
 	 * @param array<string, mixed> $row

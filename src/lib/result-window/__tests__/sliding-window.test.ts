@@ -17,6 +17,16 @@ import { renderHook, act } from '@testing-library/react';
 import { useSlidingSearchWindow } from '../index';
 
 describe( 'useSlidingSearchWindow', () => {
+	it( 'does not make a waiting request after being unmounted, such as by Cancel', () => {
+		const onPerform = jest.fn();
+		const { unmount } = renderHook( () => useSlidingSearchWindow( true, 1, 25, onPerform, jest.fn() ) );
+
+		unmount();
+		jest.runAllTimers();
+
+		expect( onPerform ).not.toHaveBeenCalled();
+	} );
+
 	beforeEach( () => {
 		jest.clearAllMocks();
 		jest.useFakeTimers();

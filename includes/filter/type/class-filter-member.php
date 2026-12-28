@@ -86,6 +86,10 @@ class Filter_Member extends Filter_Type {
 		return count( $this->values ) > 0 && parent::is_valid();
 	}
 
+	public function has_multiple_values() {
+		return $this->join !== null;
+	}
+
 	public function get_query() {
 		$query = new Sql\Query();
 		$select = new Sql\Select\Select_Column( $this->schema );

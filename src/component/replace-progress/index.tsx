@@ -61,10 +61,11 @@ function ReplaceProgress(): JSX.Element {
 	const progress = useSearchStore( ( state ) => state.progress );
 	const totals = useSearchStore( ( state ) => state.totals );
 	const status = useSearchStore( ( state ) => state.status );
-	const search = useSearchStore( ( state ) => state.search );
+	const search = useSearchStore( ( state ) => state.runningSearch ?? state.search );
 	const results = useSearchStore( ( state ) => state.results );
 	const setResults = useSearchStore( ( state ) => state.setResults );
 	const exportData = useSearchStore( ( state ) => state.exportData );
+	const addFailedRows = useSearchStore( ( state ) => state.addFailedRows );
 	const setTotals = useSearchStore( ( state ) => state.setTotals );
 	const setProgress = useSearchStore( ( state ) => state.setProgress );
 	const setStatus = useSearchStore( ( state ) => state.setStatus );
@@ -80,12 +81,23 @@ function ReplaceProgress(): JSX.Element {
 	// ✨ Search is already validated - no need for type assertion
 	const isAdvanced = isAdvancedSearch( search );
 	const total = getTotal( isAdvanced, totals );
-	const { current = 0, next = 0, rows = 0 } = progress;
+	const { current = 0, next = 0, matched = 0 } = progress;
 
-	// Calculate progress percentage based on current position in database
-	// For regex: current = offset processed, total = totals.rows (total DB rows)
+	// The total goes down as rows are deleted or stop matching, so remember where it started
+	const [ highestTotal, setHighestTotal ] = useState( 0 );
+	const startTotal = Math.max( highestTotal, total );
+	const processed = typeof next === 'number' ? next : current;
+
+	useEffect( () => {
+		setHighestTotal( ( previous ) => Math.max( previous, total ) );
+	}, [ total ] );
+
+	// Calculate progress percentage based on how many rows have been processed
 	// When complete (next = false AND status = COMPLETE), show 100%
-	const percent = Math.min( 100, status === STATUS_COMPLETE && next === false ? 100 : getPercent( current, total ) );
+	const percent = Math.min(
+		100,
+		status === STATUS_COMPLETE && next === false ? 100 : getPercent( processed, startTotal )
+	);
 
 	// Initialize request count when replace operation starts
 	useEffect( () => {
@@ -101,18 +113,22 @@ function ReplaceProgress(): JSX.Element {
 
 		setStatus( STATUS_IN_PROGRESS );
 
+		const { cursor } = useSearchStore.getState().progress;
+
 		performMutation.mutate(
 			{
 				...search,
 				page,
 				save: true,
 				perPage: pageSize,
+				...( cursor !== undefined ? { cursor } : {} ),
 			},
 			{
 				onSuccess: ( data ) => {
 					// ✨ Data is already validated by Zod in useSearch hook
 					// Export results are accumulated in useSearch; data.results is empty for exports
 					setResults( [ ...results, ...convertToResults( data.results ) ] );
+					addFailedRows( data.errors ?? [] );
 					setTotals( {
 						matched_rows: data.totals.matched_rows,
 						rows: data.totals.rows,
@@ -120,6 +136,8 @@ function ReplaceProgress(): JSX.Element {
 					} );
 					setProgress( {
 						next: data.progress.next,
+						matched: ( useSearchStore.getState().progress.matched ?? 0 ) + ( data.progress.rows ?? 0 ),
+						...( data.progress.cursor !== undefined ? { cursor: data.progress.cursor } : {} ),
 						...( data.progress.current !== undefined ? { current: data.progress.current } : {} ),
 						...( data.progress.rows !== undefined ? { rows: data.progress.rows } : {} ),
 						...( data.progress.previous !== undefined ? { previous: data.progress.previous } : {} ),
@@ -128,12 +146,19 @@ function ReplaceProgress(): JSX.Element {
 					// Keep status as IN_PROGRESS if more pages, otherwise complete
 					const hasMorePages = data.progress.next !== false;
 					setStatus( hasMorePages ? STATUS_IN_PROGRESS : data.status ?? STATUS_COMPLETE );
+					if ( ! hasMorePages ) {
+						setCanCancel( false );
+					}
 
 					// Increment request count to trigger next iteration
 					setRequestCount( ( prev ) => prev + 1 );
 				},
 				onError: () => {
+					// This component is removed on failure, so it must unlock the form now
 					setStatus( STATUS_FAILED );
+					setIsSaving( false );
+					setCanCancel( false );
+					setReplaceAll( false );
 				},
 			}
 		);
@@ -154,15 +179,6 @@ function ReplaceProgress(): JSX.Element {
 	const hasMorePages = progress.next !== false;
 	const canLoad = hasMorePages && status === STATUS_IN_PROGRESS && requestCount > 0;
 	const perPageValue = search.perPage ?? 200;
-
-	// Clean up flags when operation fails (not on success - let user click Finished button)
-	useEffect( () => {
-		if ( status === STATUS_FAILED ) {
-			setIsSaving( false );
-			setCanCancel( false );
-			setReplaceAll( false );
-		}
-	}, [ status, setIsSaving, setCanCancel, setReplaceAll ] );
 
 	// Handle export when operation completes - use a ref to ensure it only fires once per run.
 	// Reset the ref when exportData is cleared (i.e. a new export operation starts) so that
@@ -216,7 +232,7 @@ function ReplaceProgress(): JSX.Element {
 			</div>
 
 			<div className="searchregex-replaceall__stats">
-				<Totals totals={ totals } current={ isAdvanced ? current : current + rows } />
+				<Totals totals={ totals } current={ matched } />
 
 				{ status === STATUS_COMPLETE && (
 					<button type="button" className="button button-primary" onClick={ onClear }>

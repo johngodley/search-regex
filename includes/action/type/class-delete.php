@@ -5,6 +5,7 @@ namespace SearchRegex\Action\Type;
 use SearchRegex\Action\Action;
 use SearchRegex\Source;
 use SearchRegex\Plugin;
+use WP_Error;
 
 /**
  * Action to delete rows
@@ -14,6 +15,23 @@ class Delete extends Action {
 	 * Track how many rows have been deleted
 	 */
 	private int $deleted = 0;
+
+	/**
+	 * Why the last row could not be deleted
+	 */
+	private ?WP_Error $error = null;
+
+	/**
+	 * Get the error from deleting the last row, if it failed, and forget it
+	 *
+	 * @return WP_Error|null
+	 */
+	public function take_error() {
+		$error = $this->error;
+		$this->error = null;
+
+		return $error;
+	}
 
 	/**
 	 * @return array<string, mixed>
@@ -38,7 +56,12 @@ class Delete extends Action {
 			$this->log_action( 'Delete: ' . $source->get_table_name() . ' row ' . (string) $row_id );
 
 			if ( Plugin\Settings::init()->can_save() ) {
-				$source->delete_row( $row_id );
+				$result = $source->delete_row( $row_id );
+
+				// Deleting one row can remove others, such as the meta data of a post, so a row that has gone isn't a failure
+				if ( $result instanceof WP_Error && $source->has_row( $row_id ) ) {
+					$this->error = $result;
+				}
 			}
 		}
 
