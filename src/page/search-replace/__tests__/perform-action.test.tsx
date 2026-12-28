@@ -95,6 +95,22 @@ describe( 'Ending a bulk action', () => {
 		log.mockRestore();
 	} );
 
+	it( 'does not start another action while a cancelled one is still writing', async () => {
+		const answers: Array< ( value: unknown ) => void > = [];
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockImplementation( () => new Promise( ( resolve ) => answers.push( resolve ) ) );
+		start();
+
+		fireEvent.click( getButton( 'Replace All' ) );
+		await waitFor( () => expect( answers ).toHaveLength( 1 ) );
+		fireEvent.click( getButton( 'Cancel' ) );
+		expect( getButton( 'Replace All' ).disabled ).toBe( true );
+
+		await act( async () => answers[ 0 ]!( response( false ) ) );
+		await waitFor( () => expect( getButton( 'Replace All' ).disabled ).toBe( false ) );
+	} );
+
 	it( 'ignores a cancelled search that replies during a replace', async () => {
 		const answers: Array< ( value: unknown ) => void > = [];
 		jest.mocked( apiFetch )
@@ -113,6 +129,8 @@ describe( 'Ending a bulk action', () => {
 		expect( screen.queryByRole( 'button', { name: 'Finished!' } ) ).toBeNull();
 		expect( screen.queryByRole( 'button', { name: 'Cancel' } ) ).not.toBeNull();
 		fireEvent.click( getButton( 'Cancel' ) );
+		// An unanswered save would block the next test from starting one
+		await act( async () => answers[ 1 ]!( response( false ) ) );
 	} );
 } );
 

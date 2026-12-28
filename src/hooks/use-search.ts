@@ -33,7 +33,15 @@ export function useSearch() {
 	return useMutation< SearchResponse, Error, SearchParams >( {
 		mutationFn: async ( searchParams ) => {
 			const run = useSearchStore.getState().runningSearch;
-			const response = await apiFetch( postApiRequest( 'search-regex/v1/search', searchParams ) );
+			// Cancelling doesn't stop the server, so track writes until they are answered
+			const writes = searchParams.save && searchParams.action !== 'export' ? 1 : 0;
+			useSearchStore.getState().addPendingWrites( writes );
+			let response;
+			try {
+				response = await apiFetch( postApiRequest( 'search-regex/v1/search', searchParams ) );
+			} finally {
+				useSearchStore.getState().addPendingWrites( -writes );
+			}
 			// For export saves, parse with the export schema and accumulate the raw data,
 			// then return a SearchResponse-shaped object with empty results so all callers
 			// can treat the response uniformly.

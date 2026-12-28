@@ -149,6 +149,11 @@ class Filter_Keyvalue extends Filter_Type {
 			return false;
 		}
 
+		// Meta data is matched as plain text, so an expression would not find what was asked for
+		if ( $this->key_flags->is_regex() || $this->value_flags->is_regex() ) {
+			return false;
+		}
+
 		if ( $this->key !== null && ! Search\Text::is_valid_pattern( $this->key, $this->key_flags ) ) {
 			return false;
 		}

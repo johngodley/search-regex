@@ -100,8 +100,20 @@ class PresetPermissionsApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 0, reset( $imported )['search']['filters'][0]['items'][0]['startValue'] );
 	}
 
-	public function testAdministratorSeesAllPresets() {
+	public function testSiteAdministratorDoesNotSeeNetworkPresets() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Needs multisite' );
+		}
+
 		$this->setNonce();
+
+		$result = $this->callApi( 'preset' );
+
+		$this->assertEquals( [ 'Action', 'Posts' ], $this->getPresetNames( $result->data['presets'] ) );
+	}
+
+	public function testAdministratorSeesAllPresets() {
+		$this->setNetworkAdmin();
 
 		$result = $this->callApi( 'preset' );
 

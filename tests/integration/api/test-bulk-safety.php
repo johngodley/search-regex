@@ -617,6 +617,38 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 0, $this->count_posts( 'zebra' ) );
 	}
 
+	public function testRepeatedSourceIsChangedOnce() {
+		$this->create_posts( 3, 'zebra' );
+
+		$this->save_all( [ 'source' => [ 'posts', 'posts' ], 'action' => 'replace', 'searchPhrase' => 'zebra', 'replacement' => 'zebras' ] );
+
+		$this->assertSame( 3, $this->count_posts( 'zebras' ) );
+		$this->assertSame( 0, $this->count_posts( 'zebrass' ) );
+	}
+
+	public function testMetaExpressionFilterDeletesNothing() {
+		$this->create_posts( 2, 'zebra' );
+		$filter = $this->get_filter( [ 'column' => 'meta', 'key' => 'col.*', 'keyLogic' => 'notequals', 'keyFlags' => [ 'regex' ] ] );
+
+		$result = $this->search( [ 'action' => 'delete', 'filters' => [ $filter ] ] );
+
+		$this->assertSame( 400, $result->status );
+		$this->assertSame( 2, $this->count_posts( 'zebra' ) );
+	}
+
+	public function testTermThatCannotBeDeletedIsListed() {
+		$this->setNetworkAdmin();
+		register_taxonomy( 'sr_gone', 'post' );
+		$term = wp_insert_term( 'sr_orphan', 'sr_gone' );
+		unregister_taxonomy( 'sr_gone' );
+
+		$result = $this->search( [ 'source' => [ 'terms' ], 'action' => 'delete', 'searchPhrase' => 'sr_orphan' ] );
+
+		$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( [ $term['term_id'] ], array_column( $result->data['errors'], 'row_id' ) );
+		$this->assertSame( 0, $result->data['progress']['rows'] );
+	}
+
 	public function testAdministratorCanChangeCustomizerData() {
 		$this->setNetworkAdmin();
 		$id = $this->factory->post->create( [ 'post_status' => 'draft', 'post_type' => 'customize_changeset', 'post_content' => '{}', 'post_title' => 'before' ] );

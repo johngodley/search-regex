@@ -85,7 +85,14 @@ class Terms extends Source\Source {
 
 		if ( Plugin\Settings::init()->can_save() ) {
 			$term = get_term( $row_id );
-			if ( $term instanceof \WP_Term && $term->taxonomy !== '' && wp_delete_term( $row_id, $term->taxonomy ) ) {
+			$deleted = $term instanceof \WP_Term && $term->taxonomy !== '' ? wp_delete_term( $row_id, $term->taxonomy ) : false;
+
+			// Such as a term left behind by a plugin that is no longer active
+			if ( $deleted instanceof WP_Error ) {
+				return $deleted;
+			}
+
+			if ( $deleted ) {
 				return true;
 			}
 

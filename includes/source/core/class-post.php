@@ -123,7 +123,10 @@ class Post extends Source\Source {
 		}
 
 		$this->process_meta( $row_id, 'post', $changes );
-		$this->process_terms( $row_id, 'post', $changes );
+		$result = $this->process_terms( $row_id, 'post', $changes );
+		if ( $result instanceof WP_Error ) {
+			return $result;
+		}
 
 		if ( count( $post ) > 1 ) {
 			// wp_update_post expects slashes to be present, which are then removed

@@ -33,6 +33,8 @@ class Request {
 	 * @return array{Search, Action\Action} Search and action objects
 	 */
 	public static function create( array $params ) {
+		// A repeated source would be searched, and changed, twice
+		$params['source'] = array_values( array_unique( $params['source'] ) );
 		$schema = new Schema\Schema( Source\Manager::get_schema( $params['source'] ) );
 		$filters = isset( $params['filters'] ) ? Filter\Filter::create( $params['filters'], $schema ) : [];
 

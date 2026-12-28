@@ -3,6 +3,7 @@
 namespace SearchRegex\Search;
 
 use SearchRegex\Context;
+use SearchRegex\Source;
 use WP_Error;
 
 /**
@@ -26,6 +27,12 @@ class Bulk_Replace {
 	 * Number of rows to look at in one go
 	 */
 	private int $per_page;
+
+	/**
+	 * Highest row ID before anything was changed, or null until rows are first looked for. Replacing can add rows, such as
+	 * post revisions, and these must be left alone.
+	 */
+	private ?int $max_row_id = null;
 
 	/**
 	 * Constructor
@@ -60,6 +67,15 @@ class Bulk_Replace {
 		$found = [];
 		$page = 0;
 
+		if ( $this->max_row_id === null ) {
+			$max_row_id = Source\Manager::get( $this->params['source'], [] )[0]->get_max_row_id();
+			if ( $max_row_id instanceof WP_Error ) {
+				return $max_row_id;
+			}
+
+			$this->max_row_id = $max_row_id;
+		}
+
 		while ( $page !== false ) {
 			$results = $search->get_search_results( $action, $page, $this->per_page );
 			if ( $results instanceof WP_Error ) {
@@ -67,7 +83,7 @@ class Bulk_Replace {
 			}
 
 			foreach ( $results['results'] as $result ) {
-				if ( isset( $skip[ $result->get_row_id() ] ) || ( $limit > 0 && ! self::has_replacement( $result ) ) ) {
+				if ( $result->get_row_id() > $this->max_row_id || isset( $skip[ $result->get_row_id() ] ) || ( $limit > 0 && ! self::has_replacement( $result ) ) ) {
 					continue;
 				}
 

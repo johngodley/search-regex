@@ -466,10 +466,6 @@ class Preset {
 	 * @return PresetParams[]
 	 */
 	public static function get_available() {
-		if ( Plugin\Capabilities::is_administrator() ) {
-			return self::get_all();
-		}
-
 		return array_values( array_filter( self::get_all(), fn( $preset ) => ( new Preset( $preset ) )->can_access() ) );
 	}
 

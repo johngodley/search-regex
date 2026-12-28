@@ -152,6 +152,18 @@ class CliReplaceTest extends SearchRegex_Api_Test {
 		$this->assertSame( 1, $this->exit_code );
 	}
 
+	public function testLimitDoesNotReplaceRevisionsMadeByTheRun() {
+		global $wpdb;
+
+		$blocked = (int) $wpdb->get_var( "SELECT MIN(ID) FROM {$wpdb->posts} WHERE post_type='post'" );
+		add_filter( 'wp_insert_post_empty_content', fn( $empty, $post ) => (int) ( $post['ID'] ?? 0 ) === $blocked ? true : $empty, 10, 2 );
+
+		$output = $this->replace( [ 'limit' => '100' ], 'zebra', 'zebra zebra' );
+
+		$this->assertStringContainsString( 'Replaced 59 results', $output );
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_title LIKE '%zebra zebra zebra%'" ) );
+	}
+
 	public static function provide_commands() {
 		return [
 			'replace' => [ 'replace', [ 'zeb(', 'horse' ] ],

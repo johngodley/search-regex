@@ -63,6 +63,8 @@ function SearchActions() {
 	const canCancel = useSearchStore( ( state ) => state.canCancel );
 	const resultsDirty = useSearchStore( ( state ) => state.resultsDirty );
 	const isBusy = useSearchStore( ( state ) => state.isBusy );
+	// A cancelled request may still be changing data, and a new action must not overlap it
+	const isStillWriting = useSearchStore( ( state ) => state.pendingWrites > 0 && ! state.isBusy );
 	const setStatus = useSearchStore( ( state ) => state.setStatus );
 	const setResults = useSearchStore( ( state ) => state.setResults );
 	const clearExportData = useSearchStore( ( state ) => state.clearExportData );
@@ -172,11 +174,23 @@ function SearchActions() {
 			{ effectiveAction !== '' && (
 				<Button
 					isDestructive
-					disabled={ ! isPerformReady( effectiveAction, effectiveActionOption, replacement ) || isBusy }
+					disabled={
+						! isPerformReady( effectiveAction, effectiveActionOption, replacement ) ||
+						isBusy ||
+						isStillWriting
+					}
 					onClick={ handlePerform }
 				>
 					{ getPerformButton( effectiveAction ) }
 				</Button>
+			) }
+
+			{ isStillWriting && (
+				<>
+					&nbsp;
+					<span>{ __( 'Waiting for the cancelled action to finish…', 'search-regex' ) }</span>
+					<Spinner />
+				</>
 			) }
 
 			{ isBusy && canCancel && (

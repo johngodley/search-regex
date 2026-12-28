@@ -47,14 +47,19 @@ trait Has_Terms {
 	 * @param int $row_id Row ID.
 	 * @param string $type Type.
 	 * @param array<string, mixed> $updates Array of updates.
-	 * @return void
+	 * @return true|WP_Error
 	 */
 	protected function process_terms( $row_id, $type, array $updates ) {
 		foreach ( $updates as $column => $update ) {
 			if ( $column === 'category' || $column === 'post_tag' ) {
-				$this->set_terms( $row_id, $column, $update );
+				$result = $this->set_terms( $row_id, $column, $update );
+				if ( $result instanceof WP_Error ) {
+					return $result;
+				}
 			}
 		}
+
+		return true;
 	}
 
 	/**
@@ -105,7 +110,7 @@ trait Has_Terms {
 	 * @param int $row_id Row ID.
 	 * @param string $column Column to change.
 	 * @param array<string, mixed> $update Changes.
-	 * @return void
+	 * @return true|WP_Error
 	 */
 	private function set_terms( $row_id, $column, array $update ) {
 		// Get all term IDs that haven't changed
@@ -126,7 +131,12 @@ trait Has_Terms {
 		$this->log_save( 'term ' . $column, $term_ids );
 
 		if ( Plugin\Settings::init()->can_save() ) {
-			wp_set_object_terms( $row_id, $term_ids, $column, false );
+			$result = wp_set_object_terms( $row_id, $term_ids, $column, false );
+			if ( $result instanceof WP_Error ) {
+				return $result;
+			}
 		}
+
+		return true;
 	}
 }
