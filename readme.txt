@@ -146,6 +146,7 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 * Fix a cancelled search replacing the progress of a later action
 * Fix the form staying locked, or showing 'Cancel', after a bulk action has ended
 * Fix WP-CLI '--limit' counting rows that cannot be replaced
+* Fix dates being saved and searched in UTC instead of as they were picked
 * Fix a meta value in the row editor no longer overwrites other values with the same key
 * Fix error when saving settings before dismissing the version notice
 * Fix progress not showing when an action finishes in one request

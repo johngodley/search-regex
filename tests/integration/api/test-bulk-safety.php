@@ -448,7 +448,7 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		$search = Search\Preset::get( $preset->get_id() )->to_json()['search'];
 
 		$this->assertCount( 1, $search['filters'] );
-		$this->assertSame( '2015-01-01T00:00:00+00:00', $search['filters'][0]['items'][0]['startValue'] );
+		$this->assertSame( '2015-01-01T00:00:00', $search['filters'][0]['items'][0]['startValue'] );
 		$this->assertSame( 1420070400, strtotime( $search['actionOption'][0]['value'] ) );
 	}
 

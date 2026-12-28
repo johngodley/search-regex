@@ -9,7 +9,7 @@ const schema: SchemaColumn = { column: 'post_date', type: 'date' };
 
 describe( 'getReplacedColumn for a date', () => {
 	it( 'previews a date that a preset provides as a string', () => {
-		const result = getReplacedColumn( column, { operation: 'set', value: '2026-06-15T12:00:00+00:00' }, schema );
+		const result = getReplacedColumn( column, { operation: 'set', value: '2026-06-15T12:00:00' }, schema );
 
 		expect( result.contexts[ 0 ] ).toMatchObject( {
 			type: 'replace',

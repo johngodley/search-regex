@@ -39,7 +39,7 @@ class ModifierDateTest extends TestCase {
 		$json = $modifier->to_json();
 
 		$this->assertEquals( 'set', $json['operation'] );
-		$this->assertEquals( '2020-01-01T01:01:01+00:00', $json['value'] );
+		$this->assertEquals( '2020-01-01T01:01:01', $json['value'] );
 	}
 
 	public function testIncrementOperation() {

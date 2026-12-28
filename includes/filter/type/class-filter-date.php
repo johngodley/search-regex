@@ -78,8 +78,9 @@ class Filter_Date extends Filter_Type {
 	public function to_json() {
 		return [
 			'column' => $this->schema->get_column(),
-			'startValue' => $this->start_value === false ? null : gmdate( 'c', $this->start_value ),
-			'endValue' => $this->end_value === false ? null : gmdate( 'c', $this->end_value ),
+			// No timezone, so the browser shows the same date and time that is compared
+			'startValue' => $this->start_value === false ? null : gmdate( 'Y-m-d\TH:i:s', $this->start_value ),
+			'endValue' => $this->end_value === false ? null : gmdate( 'Y-m-d\TH:i:s', $this->end_value ),
 			'logic' => $this->logic,
 		];
 	}

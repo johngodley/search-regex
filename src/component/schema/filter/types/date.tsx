@@ -1,4 +1,5 @@
 import DatePicker from '../../../../wp-plugin-components/date-picker';
+import { toLocalDateString } from '../../../../lib/date';
 import { __ } from '@wordpress/i18n';
 import { createInterpolateElement } from '@wp-plugin-components';
 import Logic from '../logic';
@@ -45,7 +46,7 @@ export default function FilterDate( { disabled, item, onChange }: FilterDateProp
 					selected={ startValueDate }
 					onChange={ ( date ) => {
 						if ( date ) {
-							onChange( { startValue: date.toISOString() } );
+							onChange( { startValue: toLocalDateString( date ) } );
 						}
 					} }
 					showTimeSelect
@@ -60,7 +61,7 @@ export default function FilterDate( { disabled, item, onChange }: FilterDateProp
 							selected={ startValueDate }
 							onChange={ ( date ) => {
 								if ( date ) {
-									onChange( { startValue: date.toISOString() } );
+									onChange( { startValue: toLocalDateString( date ) } );
 								}
 							} }
 							selectsStart
@@ -75,7 +76,7 @@ export default function FilterDate( { disabled, item, onChange }: FilterDateProp
 							selected={ endValueDate }
 							onChange={ ( date ) => {
 								if ( date ) {
-									onChange( { endValue: date.toISOString() } );
+									onChange( { endValue: toLocalDateString( date ) } );
 								}
 							} }
 							selectsEnd

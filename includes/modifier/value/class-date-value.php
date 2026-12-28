@@ -71,7 +71,8 @@ class Date_Value extends Modifier\Modifier {
 			'column' => $parent_json['column'],
 			'source' => $parent_json['source'],
 			'operation' => $this->operation,
-			'value' => $this->operation === 'set' && $this->value !== null ? gmdate( 'c', $this->value ) : $this->value,
+			// No timezone, so the browser shows the same date and time that is saved
+			'value' => $this->operation === 'set' && $this->value !== null ? gmdate( 'Y-m-d\TH:i:s', $this->value ) : $this->value,
 			'unit' => $this->unit,
 		];
 	}
