@@ -24,7 +24,9 @@ interface MemberReplacement {
 }
 
 interface DateReplacement {
-	value?: Date;
+	// A preset provides the date as a string
+	value?: Date | string;
+	operation?: string;
 }
 
 interface KeyValueItems {
@@ -133,10 +135,18 @@ function replaceListColumn( context: ContextValue, replacement: Replacement, sch
 	}
 
 	if ( schema.type === 'date' && replacement.value ) {
+		// An increment or decrement is an amount, so the new date isn't known here
+		if ( replacement.operation === 'increment' || replacement.operation === 'decrement' ) {
+			return {};
+		}
+
+		const date = new Date( replacement.value );
+		const label = date.toDateString() + ' ' + date.toLocaleTimeString();
+
 		return {
 			type: 'replace',
-			replacement_value: replacement.value.toDateString() + ' ' + replacement.value.toLocaleTimeString(),
-			replacement_label: replacement.value.toDateString() + ' ' + replacement.value.toLocaleTimeString(),
+			replacement_value: label,
+			replacement_label: label,
 		};
 	}
 

@@ -152,6 +152,31 @@ class CliReplaceTest extends SearchRegex_Api_Test {
 		$this->assertSame( 1, $this->exit_code );
 	}
 
+	public static function provide_commands() {
+		return [
+			'replace' => [ 'replace', [ 'zeb(', 'horse' ] ],
+			'search' => [ 'search', [ 'zeb(' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider provide_commands
+	 */
+	public function testInvalidRegexIsAnError( $command, $args ) {
+		$logger = new Execution();
+		WP_CLI::set_logger( $logger );
+
+		try {
+			( new Search_Regex_CLI() )->$command( $args, [ 'regex' => true ] );
+			$this->fail( 'No error' );
+		} catch ( WP_CLI\ExitException $e ) {
+			$this->assertSame( 1, $e->getCode() );
+		}
+
+		$this->assertStringContainsString( 'Invalid regular expression', $logger->stderr );
+		$this->assertStringNotContainsString( 'No results', $logger->stdout );
+	}
+
 	public function testCountFormat() {
 		$output = $this->replace( [ 'format' => 'count' ] );
 

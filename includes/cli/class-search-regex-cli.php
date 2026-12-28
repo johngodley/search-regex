@@ -106,6 +106,8 @@ class Search_Regex_CLI {
 			WP_CLI::error( sprintf( 'Invalid source "%s". Available sources: %s', $source, implode( ', ', $allowed_sources ) ) );
 		}
 
+		$this->check_pattern( $search_phrase, $search_flags );
+
 		WP_CLI::line( sprintf( 'Searching for "%s" in %s...', $search_phrase, $source ) );
 
 		// Perform the search
@@ -321,6 +323,8 @@ class Search_Regex_CLI {
 			WP_CLI::error( sprintf( 'Invalid source "%s". Available sources: %s', $source, implode( ', ', $allowed_sources ) ) );
 		}
 
+		$this->check_pattern( $search_phrase, $search_flags );
+
 		if ( $dry_run ) {
 			WP_CLI::line( sprintf( 'DRY RUN: Searching for "%s" to replace with "%s" in %s...', $search_phrase, $replace_phrase, $source ) );
 		} else {
@@ -398,6 +402,19 @@ class Search_Regex_CLI {
 		// This exits with an error code, so a script knows that some rows were not replaced
 		if ( count( $failed ) > 0 ) {
 			WP_CLI::error( sprintf( 'Replaced %d results, and %d could not be replaced', $total, count( $failed ) ) );
+		}
+	}
+
+	/**
+	 * Stop with an error if a regular expression is invalid. It would match nothing, which looks like a clean run.
+	 *
+	 * @param string $search_phrase Search phrase.
+	 * @param array<int, 'regex'|'case'> $search_flags Search flags.
+	 * @return void
+	 */
+	private function check_pattern( string $search_phrase, array $search_flags ): void {
+		if ( ! Search\Text::is_valid_pattern( $search_phrase, new Search\Flags( $search_flags ) ) ) {
+			WP_CLI::error( sprintf( 'Invalid regular expression "%s"', $search_phrase ) );
 		}
 	}
 
