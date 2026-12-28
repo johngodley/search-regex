@@ -22,7 +22,8 @@ use SearchRegex\Source;
  *   view?: list<string>,
  *   action?: string,
  *   actionOption?: mixed,
- *   save?: bool
+ *   save?: bool,
+ *   excludeRevisions?: bool
  * }
  */
 class Request {
@@ -58,6 +59,11 @@ class Request {
 		}
 
 		$filters = Filter\Filter::get_missing_column_filters( $schema, $filters, $columns );
+
+		// Must be last, as it doesn't match anything itself
+		if ( ( $params['excludeRevisions'] ?? false ) === true ) {
+			$filters[] = new Filter\Exclude_Revisions();
+		}
 
 		// Create the search, using the filters
 		return [ new Search( Source\Manager::get( $params['source'], $filters ) ), $action ];

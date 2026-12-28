@@ -42,9 +42,9 @@ class Bulk_Replace {
 	 * @param string $replacement Replacement.
 	 * @param string[] $flags Search flags.
 	 * @param int $per_page Number of rows to look at in one go.
-	 * @param list<array<string, mixed>> $filters Additional search filters.
+	 * @param bool $exclude_revisions Leave out post revisions and their meta data.
 	 */
-	public function __construct( string $source, string $search, string $replacement, array $flags, int $per_page = 200, array $filters = [] ) {
+	public function __construct( string $source, string $search, string $replacement, array $flags, int $per_page = 200, bool $exclude_revisions = false ) {
 		$this->per_page = max( 1, $per_page );
 		$this->params = [
 			'source' => [ $source ],
@@ -52,7 +52,7 @@ class Bulk_Replace {
 			'searchFlags' => $flags,
 			'replacement' => $replacement,
 			'action' => 'replace',
-			'filters' => $filters,
+			'excludeRevisions' => $exclude_revisions,
 		];
 	}
 

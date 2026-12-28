@@ -98,7 +98,7 @@ class Abilities {
 			self::register_ability(
 				'replace', [
 					'label' => __( 'Replace', 'search-regex' ),
-					'description' => __( 'Replace every match in a source. A revision of the original is kept for a post whose post type has revisions enabled, but other changes cannot be undone. Use preview-replace first, and check the changes with the user. Nothing is changed if more rows match than max_rows.', 'search-regex' ),
+					'description' => __( 'Replace every match in a source. Changes may not be reversible, including changes to posts and their slugs. Use preview-replace first, and check the changes with the user. Nothing is changed if more rows match than max_rows.', 'search-regex' ),
 					'execute_callback' => [ self::class, 'replace' ],
 					'permission_callback' => [ self::class, 'can_replace' ],
 					'input_schema' => self::get_input_schema(
@@ -239,7 +239,7 @@ class Abilities {
 			return $flags;
 		}
 
-		$bulk = new Search\Bulk_Replace( $input['source'], $input['search'], $input['replacement'] ?? '', $flags, self::MAX_PER_PAGE, self::get_filters( $input['source'] ) );
+		$bulk = new Search\Bulk_Replace( $input['source'], $input['search'], $input['replacement'] ?? '', $flags, self::MAX_PER_PAGE, true );
 
 		// Look for one more than is allowed, so we know if there are too many. `max_rows` is about rows that match
 		$found = $bulk->find( $max_rows + 1, [], true );
@@ -259,8 +259,12 @@ class Abilities {
 		$row_ids = array_map( fn( $row ) => $row->get_row_id(), $found );
 
 		// WordPress stores a revision after a post is updated, so the original is lost unless it already has one
-		if ( $input['source'] === 'posts' ) {
-			array_map( 'wp_save_post_revision', $row_ids );
+		if ( $input['source'] === 'posts' && Plugin\Settings::init()->can_save() ) {
+			foreach ( $found as $row ) {
+				if ( Search\Bulk_Replace::has_replacement( $row ) ) {
+					wp_save_post_revision( $row->get_row_id() );
+				}
+			}
 		}
 
 		$result = $bulk->replace( $row_ids );
@@ -292,8 +296,8 @@ class Abilities {
 				'searchFlags' => $flags,
 				'replacement' => $input['replacement'] ?? '',
 				'action' => $action,
-				'filters' => self::get_filters( $input['source'] ),
 				'save' => false,
+				'excludeRevisions' => true,
 			]
 		);
 
@@ -346,31 +350,6 @@ class Abilities {
 			'row_id' => $json['row_id'],
 			'title' => $json['title'],
 			'columns' => $columns,
-		];
-	}
-
-	/**
-	 * Get additional filters for a source. Post revisions are left out, so a post can be restored after a replacement.
-	 *
-	 * @param string $source Source name.
-	 * @return list<array<string, mixed>>
-	 */
-	private static function get_filters( $source ) {
-		if ( $source !== 'posts' ) {
-			return [];
-		}
-
-		return [
-			[
-				'type' => 'posts',
-				'items' => [
-					[
-						'column' => 'post_type',
-						'logic' => 'exclude',
-						'values' => [ 'revision' ],
-					],
-				],
-			],
 		];
 	}
 

@@ -343,6 +343,39 @@ class AbilitiesTest extends SearchRegex_Api_Test {
 		}
 	}
 
+	public function testRevisionMetaIsNotFoundOrChanged() {
+		$this->set_replace_enabled( true );
+		$this->setNonce();
+		[ $id ] = $this->create_posts( 1, 'lion' );
+		$revision = wp_save_post_revision( $id ) ?? $this->factory->post->create( [ 'post_type' => 'revision', 'post_parent' => $id ] );
+		add_metadata( 'post', $id, 'animal', 'zebra' );
+		add_metadata( 'post', $revision, 'animal', 'zebra' );
+
+		foreach ( [ false, true ] as $regex ) {
+			$result = $this->run_ability( 'search-regex/search', [ 'source' => 'post-meta', 'search' => 'zebra', 'regex' => $regex ] );
+			$this->assertCount( 1, $result['rows'] );
+		}
+
+		$result = $this->run_ability( self::REPLACE, $this->get_replace_input( [ 'source' => 'post-meta', 'max_rows' => 1 ] ) );
+
+		$this->assertSame( [ 'matched' => 1, 'replaced' => 1, 'failed' => [] ], $result );
+		$this->assertSame( 'horse', get_post_meta( $id, 'animal', true ) );
+		$this->assertSame( 'zebra', get_metadata( 'post', $revision, 'animal', true ) );
+	}
+
+	public function testUnchangedPostsGetNoRevision() {
+		$this->set_replace_enabled( true );
+		$this->setNonce();
+		$encoded = $this->factory->post->create( [ 'post_title' => 'encoded', 'post_content' => serialize( [ 'zebra' ] ), 'post_excerpt' => '' ] );
+		[ $same ] = $this->create_posts( 1 );
+
+		$this->run_ability( self::REPLACE, $this->get_replace_input( [ 'replacement' => 'zebra' ] ) );
+		$this->assertEmpty( wp_get_post_revisions( $same ) );
+
+		$this->run_ability( self::REPLACE, $this->get_replace_input() );
+		$this->assertEmpty( wp_get_post_revisions( $encoded ) );
+	}
+
 	public function testRestReadOnlyInputIsConverted() {
 		$this->setNonce();
 		$this->create_posts( 3, 'z.bra' );
