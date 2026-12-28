@@ -157,6 +157,17 @@ export const searchResponseSchema = z.object( {
 	progress: searchProgressSchema,
 	totals: searchTotalsSchema,
 	status: z.string().optional(),
+	// Rows that a save could not change
+	errors: z
+		.array(
+			z.object( {
+				row_id: z.number(),
+				source_name: z.string(),
+				title: z.string(),
+				message: z.string(),
+			} )
+		)
+		.optional(),
 } );
 
 export type SearchResponse = z.infer< typeof searchResponseSchema >;

@@ -196,6 +196,11 @@ function replaceListColumn( context: ContextValue, replacement: Replacement, sch
 
 function replaceListContext( contexts: any[], replacement: Replacement, schema: SchemaColumn ): any[] {
 	if ( schema.type === 'member' && schema.api === 'api' ) {
+		// Nothing is changed until something is chosen
+		if ( ! replacement.values?.length ) {
+			return contexts;
+		}
+
 		const removed = contexts
 			.filter( ( item ) => item.type !== 'empty' )
 			.filter( ( context ) => replacement.values?.indexOf( context.value ) === -1 );

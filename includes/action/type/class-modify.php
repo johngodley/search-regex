@@ -122,6 +122,19 @@ class Modify extends Action\Action {
 	}
 
 	/**
+	 * Allow an empty list of categories, tags, and similar to remove them all. This is for editing a single row.
+	 *
+	 * @return void
+	 */
+	public function allow_clearing() {
+		foreach ( $this->columns as $column ) {
+			if ( $column instanceof Modifier\Value\Member_Value ) {
+				$column->allow_clearing();
+			}
+		}
+	}
+
+	/**
 	 * @param int $row_id
 	 * @param array<string, mixed> $row
 	 * @param Source\Source $source

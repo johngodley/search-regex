@@ -135,6 +135,9 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 * Users can no longer be deleted, as this also deletes everything they have written
 * Various improvements to capabilities
 * Fix bulk actions changing too many or too few rows
+* Fix bulk actions stopping at the first row that cannot be saved. Rows that cannot be saved or deleted are now listed
+* Fix 'Modify Matches' removing all categories or tags when none are chosen
+* A meta filter for any key and any value is now an error, instead of being ignored
 * Fix a meta value in the row editor no longer overwrites other values with the same key
 * Fix error when saving settings before dismissing the version notice
 * Fix progress not showing when an action finishes in one request

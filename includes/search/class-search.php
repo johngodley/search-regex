@@ -21,8 +21,11 @@ use WP_Error;
  *     previous: int|false,
  *     next: int|false,
  *     cursor?: string
- *   }
+ *   },
+ *   errors?: list<SaveError>
  * }
+ *
+ * @phpstan-type SaveError array{row_id: int, source_name: string, title: string, message: string}
  */
 class Search {
 	/**
@@ -216,7 +219,8 @@ class Search {
 			$remaining -= count( $found );
 		}
 
-		$results = $this->convert_rows_to_results( $rows, $action );
+		$errors = [];
+		$results = $this->convert_rows_to_results( $rows, $action, $errors );
 		if ( $results instanceof WP_Error ) {
 			return $results;
 		}
@@ -233,11 +237,17 @@ class Search {
 			$progress['cursor'] = $source_pos . ':' . $last_id . ':' . implode( ',', $max_ids );
 		}
 
-		return [
+		$response = [
 			'results' => [],
 			'totals' => $totals->to_json(),
 			'progress' => $progress,
 		];
+
+		if ( count( $errors ) > 0 ) {
+			$response['errors'] = array_values( $errors );
+		}
+
+		return $response;
 	}
 
 	/**
@@ -346,9 +356,10 @@ class Search {
 	 * @internal
 	 * @param list<SearchResultData> $source_results Array of row data.
 	 * @param Action\Action $action Action\Action object.
+	 * @param array<int, SaveError> $errors Filled with the rows that could not be saved. These are not in the results.
 	 * @return array<Result|false>|WP_Error Array of results
 	 */
-	public function convert_rows_to_results( $source_results, Action\Action $action ) {
+	public function convert_rows_to_results( $source_results, Action\Action $action, array &$errors = [] ) {
 		$results = [];
 
 		// Loop over the source results, extracting the source and results for that source
@@ -366,10 +377,19 @@ class Search {
 
 				if ( $result ) {
 					if ( $action->should_save() ) {
-						$saved = $this->save_changes( $result );
+						// A delete has already happened, and only needs checking
+						$saved = $action instanceof Action\Type\Delete ? $action->take_error() : $this->save_changes( $result );
 
+						// A row that cannot be saved does not stop the others
 						if ( $saved instanceof WP_Error ) {
-							return $saved;
+							$json = $result->to_json();
+							$errors[] = [
+								'row_id' => $json['row_id'],
+								'source_name' => $json['source_name'],
+								'title' => $json['title'],
+								'message' => $saved->get_error_message(),
+							];
+							continue;
 						}
 					}
 				}

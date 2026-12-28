@@ -3,6 +3,7 @@
 namespace SearchRegex\Api\Route;
 
 use SearchRegex\Source;
+use SearchRegex\Action;
 use SearchRegex\Api;
 use SearchRegex\Plugin;
 use WP_REST_Request;
@@ -207,6 +208,9 @@ class Source_Route extends Api\Route {
 		];
 
 		[$search, $action] = $this->get_search_replace( array_merge( $params, $replace ) );
+		if ( $action instanceof Action\Type\Modify ) {
+			$action->allow_clearing();
+		}
 
 		// Get the results for the search/replace
 		$results = $search->get_row( $params['rowId'], $action );

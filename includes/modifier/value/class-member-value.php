@@ -26,7 +26,13 @@ class Member_Value extends Modifier\Modifier {
 	private array $values = [];
 
 	/**
-	 * Have values been chosen, or is there a default? Without one, replacing would remove everything.
+	 * Can replacing with an empty list remove everything? Only true when editing a single row, where the list is what the
+	 * user sees. In a bulk change an empty list means nothing has been chosen.
+	 */
+	private bool $can_clear = false;
+
+	/**
+	 * Were values supplied, even an empty list?
 	 */
 	private bool $has_values = false;
 
@@ -46,7 +52,6 @@ class Member_Value extends Modifier\Modifier {
 
 		if ( $schema->get_options() ) {
 			$this->values = [ $schema->get_options()[0]['value'] ];
-			$this->has_values = true;
 		}
 
 		// @phpstan-ignore booleanAnd.rightAlwaysTrue
@@ -54,6 +59,15 @@ class Member_Value extends Modifier\Modifier {
 			$this->values = array_map( [ $this, 'get_value' ], $option['values'] );
 			$this->has_values = true;
 		}
+	}
+
+	/**
+	 * Allow an empty list of values to remove everything
+	 *
+	 * @return void
+	 */
+	public function allow_clearing() {
+		$this->can_clear = true;
 	}
 
 	public function to_json() {
@@ -126,7 +140,7 @@ class Member_Value extends Modifier\Modifier {
 	}
 
 	public function perform( $row_id, $row_value, Source\Source $source, Search\Column $column, array $raw, $save_mode ) {
-		if ( ! $this->has_values ) {
+		if ( count( $this->values ) === 0 && ! ( $this->can_clear && $this->has_values ) ) {
 			return $column;
 		}
 

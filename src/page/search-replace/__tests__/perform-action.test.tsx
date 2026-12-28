@@ -44,6 +44,43 @@ describe( 'Performing an action over several requests', () => {
 	} );
 } );
 
+describe( 'Rows that cannot be saved', () => {
+	it( 'are listed from every request', async () => {
+		const page = ( rowId: number, progress: object ) => ( {
+			results: [],
+			totals: { matched_rows: 0, rows: 30 },
+			progress: { rows: 24, previous: false, ...progress },
+			errors: [ { row_id: rowId, source_name: 'Posts', title: 'Title', message: `Reason ${ rowId }` } ],
+		} );
+		jest.mocked( apiFetch )
+			.mockReset()
+			.mockResolvedValueOnce( page( 3, { current: 0, next: 25, cursor: '0:25:30' } ) )
+			.mockResolvedValueOnce( page( 27, { current: 25, next: false } ) );
+
+		useSearchStore.getState().clearResults();
+		useSearchStore.getState().setMode( 'advanced' );
+		useSearchStore
+			.getState()
+			.setSearch( { searchPhrase: 'c.t', searchFlags: [ 'regex' ], replacement: 'dog', action: 'replace' } );
+
+		render(
+			<QueryClientProvider client={ new QueryClient() }>
+				<SearchReplace />
+			</QueryClientProvider>
+		);
+		fireEvent.click( getButton( 'Replace All' ) );
+
+		await waitFor( () => expect( useSearchStore.getState().status ).toBe( STATUS_COMPLETE ), { timeout: 3000 } );
+		expect( screen.queryByText( '2 rows could not be changed:' ) ).not.toBeNull();
+		expect( screen.getAllByRole( 'listitem' ).map( ( item ) => item.textContent ) ).toEqual( [
+			'Posts #3 (Title): Reason 3',
+			'Posts #27 (Title): Reason 27',
+		] );
+		fireEvent.click( getButton( 'Finished!' ) );
+		expect( useSearchStore.getState().failedRows ).toEqual( [] );
+	} );
+} );
+
 describe( 'Performing a simple replacement over several requests', () => {
 	it( 'keeps replacing, whatever action was chosen in advanced mode', async () => {
 		const page = ( next: number | false ) => ( {

@@ -182,9 +182,70 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 
 		$result = $this->search( [ 'source' => [ 'options' ], 'action' => 'replace', 'searchPhrase' => 'sr_precious', 'replacement' => 'new_admin_email' ] );
 
-		$this->assertNotSame( 200, $result->status );
+		$this->assertSame( 200, $result->status );
+		$this->assertCount( 1, $result->data['errors'] );
 		$this->assertSame( 'precious', get_option( 'sr_precious' ) );
 		$this->assertFalse( get_option( 'new_admin_email' ) );
+	}
+
+	public function testRowThatCannotBeSavedDoesNotStopTheOthers() {
+		$this->setNetworkAdmin();
+		add_option( 'sr_one_from', 'a' );
+		add_option( 'sr_two_from', 'b' );
+		add_option( 'sr_two_to', 'taken' );
+		add_option( 'sr_three_from', 'c' );
+
+		$page = 0;
+		$cursor = '';
+		$errors = [];
+		$saved = 0;
+
+		// One row per page, so the run has to continue past the failure
+		for ( $requests = 0; $page !== false && $requests < 10; $requests++ ) {
+			$result = $this->search( [ 'source' => [ 'options' ], 'action' => 'replace', 'searchPhrase' => '_from', 'replacement' => '_to', 'perPage' => 25, 'page' => $page, 'cursor' => $cursor ] );
+			$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+			$errors = array_merge( $errors, $result->data['errors'] ?? [] );
+			$saved += $result->data['progress']['rows'];
+			$page = $result->data['progress']['next'];
+			$cursor = $result->data['progress']['cursor'] ?? '';
+		}
+
+		$this->assertSame( 2, $saved );
+		$this->assertCount( 1, $errors );
+		$this->assertSame( 'WordPress Options', $errors[0]['source_name'] );
+		$this->assertNotSame( '', $errors[0]['message'] );
+		$this->assertSame( 'a', get_option( 'sr_one_to' ) );
+		$this->assertSame( 'b', get_option( 'sr_two_from' ) );
+		$this->assertSame( 'taken', get_option( 'sr_two_to' ) );
+		$this->assertSame( 'c', get_option( 'sr_three_to' ) );
+	}
+
+	public function testRowThatCannotBeDeletedIsListed() {
+		$this->create_posts( 3, 'zebra' );
+		global $wpdb;
+		$kept = (int) $wpdb->get_var( "SELECT MIN(ID) FROM {$wpdb->posts}" );
+		add_filter( 'pre_delete_post', fn( $delete, $post ) => $post->ID === $kept ? false : $delete, 10, 2 );
+
+		$result = $this->search( [ 'action' => 'delete', 'searchPhrase' => 'zebra' ] );
+
+		$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( 2, $result->data['progress']['rows'] );
+		$this->assertSame( [ $kept ], array_column( $result->data['errors'], 'row_id' ) );
+		$this->assertSame( 'Failed to delete post', $result->data['errors'][0]['message'] );
+		$this->assertSame( 1, $this->count_posts( 'zebra' ) );
+	}
+
+	public function testRowRemovedByAnEarlierDeleteIsNotAFailure() {
+		$this->create_posts( 1, 'zebra' );
+		global $wpdb;
+		add_post_meta( (int) $wpdb->get_var( "SELECT MIN(ID) FROM {$wpdb->posts}" ), 'colour', 'zebra' );
+
+		// The meta data is read before the post is deleted, which also deletes it
+		$result = $this->search( [ 'action' => 'delete', 'source' => [ 'posts', 'post-meta' ], 'searchPhrase' => 'zebra' ] );
+
+		$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertArrayNotHasKey( 'errors', $result->data );
+		$this->assertSame( 0, $this->count_posts( 'zebra' ) );
 	}
 
 	public function testBulkReplaceInsertsShortcodesInMatchedColumnsAsText() {
@@ -301,12 +362,34 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 3, $this->count_posts( 'zebra' ) );
 	}
 
-	public function testAnyMetaFilterIsAllowed() {
-		$this->create_posts( 1, 'zebra' );
+	public function testAnyKeyAndAnyValueMetaFilterDeletesNothing() {
+		$this->create_posts( 3, 'zebra' );
+		$filter = $this->get_filter( [ 'column' => 'meta', 'keyLogic' => 'any', 'valueLogic' => 'any' ] );
 
-		$result = $this->search( [ 'save' => false, 'filters' => [ $this->get_filter( [ 'column' => 'meta', 'keyLogic' => 'any', 'valueLogic' => 'any' ] ) ] ] );
+		$result = $this->search( [ 'action' => 'delete', 'filters' => [ $filter ] ] );
 
-		$this->assertSame( 200, $result->status );
+		$this->assertSame( 400, $result->status );
+		$this->assertSame( 3, $this->count_posts( 'zebra' ) );
+	}
+
+	public static function provide_meta_filters_with_one_side_any() {
+		return [
+			'any key' => [ [ 'column' => 'meta', 'key' => 'ignored', 'keyLogic' => 'any', 'value' => 'red', 'valueLogic' => 'equals' ] ],
+			'any value' => [ [ 'column' => 'meta', 'key' => 'colour', 'keyLogic' => 'equals', 'value' => 'ignored', 'valueLogic' => 'any' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider provide_meta_filters_with_one_side_any
+	 */
+	public function testLeftoverTextBesideAnyIsIgnored( $item ) {
+		$this->create_posts( 2, 'zebra' );
+		global $wpdb;
+		add_post_meta( (int) $wpdb->get_var( "SELECT MIN(ID) FROM {$wpdb->posts}" ), 'colour', 'red' );
+
+		$this->save_all( [ 'action' => 'delete', 'filters' => [ $this->get_filter( $item ) ] ] );
+
+		$this->assertSame( 1, $this->count_posts( 'zebra' ) );
 	}
 
 	public function testUsersCannotBeDeleted() {
@@ -407,8 +490,7 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		);
 
 		wp_cache_flush();
-		$this->assertSame( 403, $result->status, wp_json_encode( $result->data ) );
-		$this->assertSame( 'searchregex_customizer', $result->data['code'] );
+		$this->assert_customizer_row_refused( $result );
 		$this->assertSame( 'original', get_option( 'blogname' ) );
 	}
 
@@ -434,7 +516,7 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 			]
 		);
 
-		$this->assertSame( 403, $result->status, wp_json_encode( $result->data ) );
+		$this->assert_customizer_row_refused( $result );
 		clean_post_cache( $id );
 		$this->assertSame( 'post', get_post_type( $id ) );
 	}
@@ -452,7 +534,16 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 			]
 		);
 
-		$this->assertSame( 403, $result->status, wp_json_encode( $result->data ) );
+		$this->assert_customizer_row_refused( $result );
+		clean_post_cache( $id );
+		$this->assertSame( 'before', get_post( $id )->post_title );
+	}
+
+	private function assert_customizer_row_refused( $result ) {
+		$this->assertSame( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( 0, $result->data['progress']['rows'] );
+		$this->assertCount( 1, $result->data['errors'] );
+		$this->assertStringContainsString( 'Customizer', $result->data['errors'][0]['message'] );
 	}
 
 	public static function provide_misunderstood_filters() {

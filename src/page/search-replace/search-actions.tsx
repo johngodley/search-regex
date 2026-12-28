@@ -66,6 +66,8 @@ function SearchActions() {
 	const setStatus = useSearchStore( ( state ) => state.setStatus );
 	const setResults = useSearchStore( ( state ) => state.setResults );
 	const clearExportData = useSearchStore( ( state ) => state.clearExportData );
+	const addFailedRows = useSearchStore( ( state ) => state.addFailedRows );
+	const clearFailedRows = useSearchStore( ( state ) => state.clearFailedRows );
 	const setTotals = useSearchStore( ( state ) => state.setTotals );
 	const setProgress = useSearchStore( ( state ) => state.setProgress );
 	const setIsSaving = useSearchStore( ( state ) => state.setIsSaving );
@@ -97,6 +99,7 @@ function SearchActions() {
 		setProgress( { next: false } );
 		setTotals( { matched_rows: 0, rows: 0 } );
 		clearExportData();
+		clearFailedRows();
 
 		// A new object, so it identifies this run
 		const payload = mode === 'simple' ? { ...search, action: 'replace', actionOption: {} } : { ...search };
@@ -119,6 +122,7 @@ function SearchActions() {
 					// Export results are accumulated in useSearch and data.results is empty for exports
 					setResults( convertToResults( data.results ) );
 					setTotals( convertToSearchTotals( data.totals ) );
+					addFailedRows( data.errors ?? [] );
 					setProgress( { ...convertToSearchProgress( data.progress ), matched: data.progress.rows ?? 0 } );
 
 					// For regex searches, keep status as IN_PROGRESS if there are more pages

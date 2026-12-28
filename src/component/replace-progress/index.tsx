@@ -57,6 +57,48 @@ function Totals( { totals, current }: { totals: Totals; current: number } ): JSX
 	return <p>{ getTotalCount( 'rows', current ) }</p>;
 }
 
+// Enough to work with, without filling the page when every row fails
+const MAX_FAILED_ROWS = 100;
+
+function FailedRows(): JSX.Element | null {
+	const failedRows = useSearchStore( ( state ) => state.failedRows );
+	const count = failedRows.length;
+
+	if ( count === 0 ) {
+		return null;
+	}
+
+	return (
+		<div className="searchregex-replaceall__failed">
+			<p>
+				{ sprintf(
+					/* translators: %s: number of rows */
+					_n( '%s row could not be changed:', '%s rows could not be changed:', count, 'search-regex' ),
+					new Intl.NumberFormat( SearchRegexi10n.locale ).format( count )
+				) }
+			</p>
+			<ul>
+				{ failedRows.slice( 0, MAX_FAILED_ROWS ).map( ( row ) => (
+					<li key={ `${ row.source_name }-${ row.row_id }` }>
+						<strong>{ `${ row.source_name } #${ row.row_id }` }</strong>
+						{ row.title ? ` (${ row.title })` : '' }
+						{ `: ${ row.message }` }
+					</li>
+				) ) }
+			</ul>
+			{ count > MAX_FAILED_ROWS && (
+				<p>
+					{ sprintf(
+						/* translators: %s: number of rows not shown */
+						__( 'And %s more.', 'search-regex' ),
+						new Intl.NumberFormat( SearchRegexi10n.locale ).format( count - MAX_FAILED_ROWS )
+					) }
+				</p>
+			) }
+		</div>
+	);
+}
+
 function ReplaceProgress(): JSX.Element {
 	const progress = useSearchStore( ( state ) => state.progress );
 	const totals = useSearchStore( ( state ) => state.totals );
@@ -65,6 +107,7 @@ function ReplaceProgress(): JSX.Element {
 	const results = useSearchStore( ( state ) => state.results );
 	const setResults = useSearchStore( ( state ) => state.setResults );
 	const exportData = useSearchStore( ( state ) => state.exportData );
+	const addFailedRows = useSearchStore( ( state ) => state.addFailedRows );
 	const setTotals = useSearchStore( ( state ) => state.setTotals );
 	const setProgress = useSearchStore( ( state ) => state.setProgress );
 	const setStatus = useSearchStore( ( state ) => state.setStatus );
@@ -127,6 +170,7 @@ function ReplaceProgress(): JSX.Element {
 					// ✨ Data is already validated by Zod in useSearch hook
 					// Export results are accumulated in useSearch; data.results is empty for exports
 					setResults( [ ...results, ...convertToResults( data.results ) ] );
+					addFailedRows( data.errors ?? [] );
 					setTotals( {
 						matched_rows: data.totals.matched_rows,
 						rows: data.totals.rows,
@@ -240,6 +284,8 @@ function ReplaceProgress(): JSX.Element {
 					</button>
 				) }
 			</div>
+
+			<FailedRows />
 		</div>
 	);
 }

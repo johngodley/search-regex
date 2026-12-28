@@ -378,6 +378,20 @@ abstract class Source {
 	abstract public function delete_row( $row_id );
 
 	/**
+	 * Is the row still in the database?
+	 *
+	 * @param int $row_id Row ID.
+	 * @return bool
+	 */
+	public function has_row( $row_id ) {
+		global $wpdb;
+
+		// Known column and table names
+		// phpcs:ignore
+		return $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$this->get_table_name()} WHERE {$this->get_table_id()}=%d", $row_id ) ) !== null;
+	}
+
+	/**
 	 * Can rows be deleted from this source?
 	 *
 	 * @return bool

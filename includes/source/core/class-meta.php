@@ -110,12 +110,29 @@ abstract class Meta extends Source\Source {
 
 		if ( isset( $meta['meta_value'] ) ) {
 			$meta['meta_value'] = maybe_serialize( $sanitized );
-		} elseif ( maybe_serialize( $sanitized ) !== maybe_serialize( $value ) ) {
+		} elseif ( ! $this->is_same_stored_value( $value, $sanitized ) ) {
 			// Only the key is changing, so don't change the value as a side effect
 			return new WP_Error( 'searchregex', 'Failed to rename meta data: the value is not valid for ' . $key, [ 'status' => 400 ] );
 		}
 
 		return $meta;
+	}
+
+	/**
+	 * Would two values be stored the same way? A sanitize callback may return a number or boolean for a stored string.
+	 *
+	 * @param mixed $value Stored value.
+	 * @param mixed $sanitized Sanitized value.
+	 * @return bool
+	 */
+	private function is_same_stored_value( $value, $sanitized ) {
+		$stored = (string) maybe_serialize( $value );
+
+		if ( is_bool( $sanitized ) ) {
+			return in_array( $stored, $sanitized ? [ '1' ] : [ '0', '' ], true );
+		}
+
+		return (string) maybe_serialize( $sanitized ) === $stored;
 	}
 
 	/**

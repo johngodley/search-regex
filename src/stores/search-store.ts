@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { setPageUrl, getPageUrl } from '@wp-plugin-lib';
-import type { SearchValues, SearchSourceGroup, Schema, Result, SearchTotals, SearchProgress } from '../types/search';
+import type {
+	SearchValues,
+	SearchSourceGroup,
+	Schema,
+	Result,
+	SearchTotals,
+	SearchProgress,
+	FailedRow,
+} from '../types/search';
 import type { PresetValue } from '../types/preset';
 import getPreload from '../lib/preload';
 import getValidatedSearch, { getQuerySearchParams, getDefaultSearch, getSearchFromPreset } from '../lib/search-utils';
@@ -185,6 +193,11 @@ interface SearchStore {
 	replacing: unknown[];
 	setReplacing: ( replacing: unknown[] ) => void;
 
+	// Rows that the current bulk action could not save
+	failedRows: FailedRow[];
+	addFailedRows: ( rows: FailedRow[] ) => void;
+	clearFailedRows: () => void;
+
 	// Accumulated raw export data (for export action)
 	exportData: unknown[];
 	appendExportData: ( items: unknown[] ) => void;
@@ -237,6 +250,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 		runningSearch: null,
 		replaceAll: false,
 		replacing: [],
+		failedRows: [],
 		exportData: [],
 		searchDirection: null,
 		showLoading: false,
@@ -281,6 +295,8 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 				isBusy: state.status === STATUS_IN_PROGRESS || replaceAll,
 			} ) ),
 		setReplacing: ( replacing ) => set( { replacing } ),
+		addFailedRows: ( rows ) => set( ( state ) => ( { failedRows: [ ...state.failedRows, ...rows ] } ) ),
+		clearFailedRows: () => set( { failedRows: [] } ),
 		appendExportData: ( items ) => set( ( state ) => ( { exportData: [ ...state.exportData, ...items ] } ) ),
 		clearExportData: () => set( { exportData: [] } ),
 		setSearchDirection: ( searchDirection ) => set( { searchDirection } ),
@@ -296,6 +312,7 @@ export const useSearchStore = create< SearchStore >()( ( set, get ) => {
 				totals: { matched_rows: 0, rows: 0 },
 				progress: { next: false },
 				replacing: [],
+				failedRows: [],
 				exportData: [],
 				resultsDirty: false,
 				cumulativeMatchedRows: 0,

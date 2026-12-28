@@ -45,11 +45,6 @@ class Filter_Keyvalue extends Filter_Type {
 	private Search\Flags $value_flags;
 
 	/**
-	 * Was "any key" asked for, rather than being left at the default?
-	 */
-	private bool $chose_any_key = false;
-
-	/**
 	 * Key join
 	 */
 	private ?Sql\Join\Meta $join_key = null;
@@ -89,11 +84,12 @@ class Filter_Keyvalue extends Filter_Type {
 
 		if ( isset( $item['keyLogic'] ) && $item['keyLogic'] === 'any' ) {
 			$this->key = null;
-			$this->chose_any_key = true;
+			$this->key_logic = 'any';
 		}
 
 		if ( isset( $item['valueLogic'] ) && $item['valueLogic'] === 'any' ) {
 			$this->value = null;
+			$this->value_logic = 'any';
 		}
 
 		$joiner = $schema->get_join_column();
@@ -148,8 +144,8 @@ class Filter_Keyvalue extends Filter_Type {
 	}
 
 	public function is_complete() {
-		// A meta filter with nothing filled in would be dropped, unless any key was chosen
-		if ( $this->key === null && $this->value === null && ! $this->chose_any_key ) {
+		// Without a key or a value the filter is dropped, which would match more than was asked for
+		if ( ! $this->is_valid() ) {
 			return false;
 		}
 

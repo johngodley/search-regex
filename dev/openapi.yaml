@@ -558,6 +558,20 @@ components:
             cursor:
               type: string
               description: Only when saving with more pages to go. Send it back as `cursor` to continue.
+        errors:
+          type: array
+          description: Only when saving. Rows on this page that could not be saved or deleted. The other rows are still changed.
+          items:
+            type: object
+            properties:
+              row_id:
+                type: integer
+              source_name:
+                type: string
+              title:
+                type: string
+              message:
+                type: string
 
     SearchResult:
       type: object

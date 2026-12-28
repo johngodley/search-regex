@@ -111,6 +111,16 @@ export interface SearchProgress {
 }
 
 /**
+ * A row that a bulk action could not save
+ */
+export interface FailedRow {
+	row_id: number;
+	source_name: string;
+	title: string;
+	message: string;
+}
+
+/**
  * Search schema column
  */
 export interface SchemaColumn {

@@ -351,6 +351,29 @@ class SaveSafetyTest extends SearchRegex_Api_Test {
 		$this->assertSame( 'harmless', get_metadata_by_mid( 'post', $meta_id )->meta_key );
 	}
 
+	public static function provide_sanitized_types() {
+		return [
+			'integer' => [ '5', 'absint' ],
+			'true' => [ '1', 'rest_sanitize_boolean' ],
+			'false' => [ '0', 'rest_sanitize_boolean' ],
+		];
+	}
+
+	/**
+	 * @dataProvider provide_sanitized_types
+	 */
+	public function testMetaCanBeRenamedOntoAKeyWithATypedValue( $value, $sanitize ) {
+		$meta_id = add_post_meta( $this->factory->post->create(), 'sr_untyped', $value );
+		register_meta( 'post', 'sr_typed', [ 'sanitize_callback' => $sanitize ] );
+		$this->setNetworkAdmin();
+
+		$this->set_column( 'post-meta', $meta_id, 'meta_key', 'sr_typed' );
+		unregister_meta_key( 'post', 'sr_typed' );
+
+		$meta = get_metadata_by_mid( 'post', $meta_id );
+		$this->assertSame( [ 'sr_typed', $value ], [ $meta->meta_key, $meta->meta_value ] );
+	}
+
 	public function testRenamingOptionKeepsDamagedValue() {
 		global $wpdb;
 
