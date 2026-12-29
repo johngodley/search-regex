@@ -97,6 +97,17 @@ class Meta extends Join {
 		return false;
 	}
 
+	/**
+	 * Get SQL for whether any one meta item of a row meets a condition. The join has a row for every item, so the condition
+	 * can't be tested on the joined row
+	 *
+	 * @param string $condition SQL condition on the `meta` table.
+	 * @return string
+	 */
+	public function get_exists_sql( string $condition ) {
+		return sprintf( 'EXISTS (SELECT 1 FROM %s AS meta WHERE meta.%s=%s.%s AND %s)', $this->meta_table, $this->join_id, $this->source_table, $this->table_id, $condition );
+	}
+
 	public function get_join_column() {
 		return 'meta.' . $this->column;
 	}

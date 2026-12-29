@@ -144,6 +144,7 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 * Various improvements to capabilities
 * Fix excluding a category or tag missing posts without that taxonomy, and returning posts that have it
 * Fix searching by both category and tag finding nothing
+* Fix a regular expression condition missing rows when it has an alternative condition
 * Fix category and tag searches counting a post more than once, or comparing the wrong ID
 * Fix an error when filtering by whether a post has a parent, or comment meta has a comment
 * Fix bulk delete removing rows that only matched because of an earlier delete, such as child pages

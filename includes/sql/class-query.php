@@ -158,6 +158,15 @@ class Query {
 	}
 
 	/**
+	 * Get the joins
+	 *
+	 * @return list<Join\Join>
+	 */
+	public function get_joins() {
+		return array_values( $this->joins );
+	}
+
+	/**
 	 * Add Group to query
 	 *
 	 * @param Group $group Group.
