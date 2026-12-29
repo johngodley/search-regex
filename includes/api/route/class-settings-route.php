@@ -81,6 +81,10 @@ class Settings_Route extends Api\Route {
 			$settings->set_startup_preset( $params['startupPreset'] );
 		}
 
+		if ( isset( $params['agentReplace'] ) ) {
+			$settings->set_agent_replace( filter_var( $params['agentReplace'], FILTER_VALIDATE_BOOLEAN ) );
+		}
+
 		if ( isset( $params['update_notice'] ) ) {
 			$settings->set_latest_version();
 		}

@@ -798,6 +798,9 @@ components:
           type: string
         startupPreset:
           type: string
+        agentReplace:
+          type: boolean
+          description: Allow AI agents to replace data with the WordPress Abilities API.
         update_notice:
           type: boolean
       additionalProperties: true

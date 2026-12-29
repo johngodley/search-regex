@@ -345,6 +345,8 @@ export const settingsValuesSchema = z.object( {
 	// When startupMode is "preset" this contains the preset ID. For other
 	// modes this may be an empty string or undefined.
 	startupPreset: z.string().optional(),
+	// Allow AI agents to replace data. Only administrators have this setting.
+	agentReplace: z.boolean().optional(),
 	// The last version notice to be dismissed, or 0 if there isn't one
 	update_notice: z.union( [ z.string(), z.number(), z.literal( false ) ] ).optional(),
 } );

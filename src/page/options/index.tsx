@@ -35,6 +35,7 @@ function OptionsForm() {
 		return values.startupMode;
 	} );
 	const [ restApi, setApi ] = useState< number >( values?.rest_api ?? 0 );
+	const [ agentReplace, setAgentReplace ] = useState< boolean >( values?.agentReplace ?? false );
 
 	function onSubmit( ev: FormEvent< HTMLFormElement > ) {
 		ev.preventDefault();
@@ -55,6 +56,7 @@ function OptionsForm() {
 			// Always send startupPreset so the server state stays consistent
 			startupPreset,
 			rest_api: restApi,
+			agentReplace,
 		} );
 	}
 
@@ -103,6 +105,27 @@ function OptionsForm() {
 					&nbsp;
 					<p className="sub">
 						{ __( "How Search Regex uses the REST API - don't change unless necessary", 'search-regex' ) }
+					</p>
+				</TableRow>
+
+				<TableRow title={ __( 'AI Agents', 'search-regex' ) }>
+					<label htmlFor="agentReplace">
+						<input
+							type="checkbox"
+							id="agentReplace"
+							name="agentReplace"
+							checked={ agentReplace }
+							onChange={ ( ev: React.ChangeEvent< HTMLInputElement > ) =>
+								setAgentReplace( ev.target.checked )
+							}
+						/>
+						{ __( 'Allow AI agents to replace data', 'search-regex' ) }
+					</label>
+					<p className="sub">
+						{ __(
+							'Agents connected to this site can always search and preview, with the same access as the user they are connected as. Enable this to also let them make replacements. Requires WordPress 6.9 or later.',
+							'search-regex'
+						) }
 					</p>
 				</TableRow>
 			</Table>

@@ -42,8 +42,9 @@ class Bulk_Replace {
 	 * @param string $replacement Replacement.
 	 * @param string[] $flags Search flags.
 	 * @param int $per_page Number of rows to look at in one go.
+	 * @param bool $exclude_revisions Leave out post revisions and their meta data.
 	 */
-	public function __construct( string $source, string $search, string $replacement, array $flags, int $per_page = 200 ) {
+	public function __construct( string $source, string $search, string $replacement, array $flags, int $per_page = 200, bool $exclude_revisions = false ) {
 		$this->per_page = max( 1, $per_page );
 		$this->params = [
 			'source' => [ $source ],
@@ -51,6 +52,7 @@ class Bulk_Replace {
 			'searchFlags' => $flags,
 			'replacement' => $replacement,
 			'action' => 'replace',
+			'excludeRevisions' => $exclude_revisions,
 		];
 	}
 
@@ -60,9 +62,10 @@ class Bulk_Replace {
 	 * @param int $limit Maximum number of rows to return, or 0 for all of them. With a limit only rows that would change
 	 *                   are returned, so that rows which can't be replaced don't use it up.
 	 * @param array<int, true> $skip Row IDs, as keys, to leave out.
+	 * @param bool $include_unchanged With a limit, also return rows that match but would not change.
 	 * @return list<Result>|WP_Error
 	 */
-	public function find( int $limit = 0, array $skip = [] ) {
+	public function find( int $limit = 0, array $skip = [], bool $include_unchanged = false ) {
 		[ $search, $action ] = Request::create( $this->params );
 		$found = [];
 		$page = 0;
@@ -83,7 +86,11 @@ class Bulk_Replace {
 			}
 
 			foreach ( $results['results'] as $result ) {
-				if ( $result->get_row_id() > $this->max_row_id || isset( $skip[ $result->get_row_id() ] ) || ( $limit > 0 && ! self::has_replacement( $result ) ) ) {
+				if ( $result->get_row_id() > $this->max_row_id || isset( $skip[ $result->get_row_id() ] ) ) {
+					continue;
+				}
+
+				if ( $limit > 0 && ! $include_unchanged && ! self::has_replacement( $result ) ) {
 					continue;
 				}
 

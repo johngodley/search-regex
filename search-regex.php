@@ -118,3 +118,7 @@ if ( is_admin() ) {
 add_action( 'rest_api_init', function () {
 	SearchRegex\Api\Api::init();
 } );
+
+// Only fired by WordPress 6.9 and later
+add_action( 'wp_abilities_api_categories_init', [ SearchRegex\Ability\Abilities::class, 'register_category' ] );
+add_action( 'wp_abilities_api_init', [ SearchRegex\Ability\Abilities::class, 'register' ] );
