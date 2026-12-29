@@ -44,8 +44,6 @@ class Comment extends Join {
 	}
 
 	public function get_select() {
-		global $wpdb;
-
 		// The ID being searched, not the joined one, which is empty when the comment does not exist
 		return new Sql\Select\Select( Sql\Value::table( $this->join_table ), Sql\Value::column( 'comment_id' ), null, true );
 	}

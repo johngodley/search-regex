@@ -74,6 +74,30 @@ class HasSearchTest extends SearchRegex_Api_Test {
 		);
 	}
 
+	public function testCommentPost() {
+		$post = self::factory()->post->create();
+		$owned = self::factory()->comment->create( [ 'comment_post_ID' => $post ] );
+		$orphan = self::factory()->comment->create( [ 'comment_post_ID' => 999999 ] );
+
+		$this->assertFinds( [ $owned => $post ], 'comment', 'comment_post_ID', 'has' );
+		$this->assertFinds( [ $orphan => 999999 ], 'comment', 'comment_post_ID', 'hasnot' );
+	}
+
+	public function testPostMetaPost() {
+		global $wpdb;
+
+		$post = self::factory()->post->create();
+
+		// Publishing a post adds its own meta data
+		$wpdb->query( "DELETE FROM {$wpdb->postmeta}" );
+
+		$owned = add_metadata( 'post', $post, 'colour', 'red' );
+		$orphan = add_metadata( 'post', 999999, 'colour', 'blue' );
+
+		$this->assertFinds( [ $owned => $post ], 'post-meta', 'post_id', 'has' );
+		$this->assertFinds( [ $orphan => 999999 ], 'post-meta', 'post_id', 'hasnot' );
+	}
+
 	public function testCommentMetaComment() {
 		$comment = self::factory()->comment->create();
 		$owned = add_metadata( 'comment', $comment, 'colour', 'red' );
