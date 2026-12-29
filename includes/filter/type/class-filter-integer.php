@@ -171,8 +171,8 @@ class Filter_Integer extends Filter_Type {
 			} elseif ( $this->logic === 'notrange' ) {
 				$matched = $value < $this->start_value || $value > $this->end_value;
 			} elseif ( $this->logic === 'has' || $this->logic === 'hasnot' ) {
-				// Logic is done in SQL
-				$matched = true;
+				// The database may not have filtered the rows, such as when ORed with a regular expression
+				$matched = $this->join === null || $this->joined_row_exists( $value ) === ( $this->logic === 'has' );
 			}
 
 			if ( $matched ) {
@@ -181,6 +181,29 @@ class Filter_Integer extends Filter_Type {
 		}
 
 		return $this->get_unmatched_context( $source, (string) $value );
+	}
+
+	/**
+	 * Does the post, user, or comment that this column refers to exist?
+	 *
+	 * @param integer $id Row ID.
+	 * @return boolean
+	 */
+	private function joined_row_exists( int $id ): bool {
+		// WordPress treats 0 as the current post or comment
+		if ( $id <= 0 ) {
+			return false;
+		}
+
+		if ( $this->join instanceof Sql\Join\User ) {
+			return get_userdata( $id ) !== false;
+		}
+
+		if ( $this->join instanceof Sql\Join\Comment ) {
+			return get_comment( $id ) !== null;
+		}
+
+		return get_post( $id ) !== null;
 	}
 
 	public function modify_query( Sql\Query $query ) {

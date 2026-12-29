@@ -355,10 +355,13 @@ class Filter {
 		$query = new Sql\Query();
 		$wheres = [];
 
+		// A regular expression can only be checked in PHP. The conditions are ORed, so the database can't then leave out any row
+		$is_advanced = $this->is_advanced();
+
 		foreach ( $this->get_items( $source ) as $filter ) {
 			$new_query = $filter->get_query();
 
-			if ( $filter->is_advanced() ) {
+			if ( $is_advanced ) {
 				$query->add_select_only( $new_query );
 			} else {
 				$new_query = $filter->modify_query( $new_query );
