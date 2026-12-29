@@ -86,7 +86,8 @@ class ReplaceShortcodesApiTest extends SearchRegex_Api_Test {
 			$result = $this->replace_all( '\{(.*)\}', $replacement, [ 'regex' ] );
 
 			$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
-			$this->assertSame( $expected, $this->get_content( $post_id ), $replacement );
+			// Some versions of WordPress pad the entity when saving content from a user who can't post unfiltered HTML
+			$this->assertSame( $expected, str_replace( '&#091;', '&#91;', $this->get_content( $post_id ) ), $replacement );
 			wp_delete_post( $post_id, true );
 		}
 	}
