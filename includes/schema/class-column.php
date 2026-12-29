@@ -56,7 +56,7 @@ class Column {
 	private string $joined_by = '';
 
 	/**
-	 * Are the values of this column kept from the user?
+	 * Is this a password column, whose value is kept from the user?
 	 */
 	private bool $private = false;
 
@@ -208,7 +208,7 @@ class Column {
 	}
 
 	/**
-	 * Are the values of this column kept from the user?
+	 * Is this a password column, whose value is kept from the user?
 	 *
 	 * @return boolean
 	 */

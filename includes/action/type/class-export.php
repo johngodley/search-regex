@@ -177,6 +177,10 @@ class Export extends Action\Action {
 	 *
 	 * [FORMULA] is used to avoid being removed by spreadsheet applications.
 	 *
+	 * Protection applies to the file read as comma-delimited CSV, so only the start of a value is checked. A spreadsheet
+	 * that splits on another character, such as a semicolon, can start a cell part way through a value. This is not
+	 * handled, as it can't be told apart from ordinary content without altering it.
+	 *
 	 * @param mixed $value Column value.
 	 * @return mixed
 	 */
@@ -185,22 +189,6 @@ class Export extends Action\Action {
 			return $value;
 		}
 
-		// Spreadsheets in some locales split cells on a semicolon, and quoting does not prevent it, so a formula can also
-		// start after one, or after a tab or newline. Ordinary content often has these characters, so here it must also
-		// look able to do something: call a function, or use a pipe. The start of the value is checked below
-		$start = strlen( $value ) - strlen( ltrim( $value ) );
-		$rest = preg_replace(
-			'/[;\t\r\n][\s;"]*+(*SKIP)\K(?=[=@+\-][^;\t\r\n]*?(?:[A-Za-z0-9_.]\(|\|))/',
-			'[FORMULA] ',
-			substr( $value, $start )
-		);
-
-		// The value could not be checked
-		if ( $rest === null ) {
-			return '[FORMULA] ' . $value;
-		}
-
-		$value = substr( $value, 0, $start ) . $rest;
 		$trimmed = ltrim( $value );
 
 		if ( $trimmed === '' || ! in_array( $trimmed[0], [ '=', '+', '-', '@' ], true ) ) {

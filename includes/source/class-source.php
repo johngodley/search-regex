@@ -129,7 +129,9 @@ abstract class Source {
 	abstract public function get_table_name();
 
 	/**
-	 * Get the columns that can be filtered on, but whose values are never shown, exported, or available to shortcodes
+	 * Get the built-in password columns. These can only be filtered on whether they are set, and their values are never
+	 * shown, exported, or available to shortcodes. `private` is only for a `member` column that can't be modified, and is
+	 * not supported when added through `searchregex_schema_item`
 	 *
 	 * @return array<string, true> Column names as keys
 	 */
@@ -137,7 +139,7 @@ abstract class Source {
 		if ( $this->private_columns === null ) {
 			$this->private_columns = [];
 
-			foreach ( $this->get_schema_for_source()['columns'] as $column ) {
+			foreach ( $this->get_schema()['columns'] as $column ) {
 				if ( $column['private'] ?? false ) {
 					$this->private_columns[ $column['column'] ] = true;
 				}

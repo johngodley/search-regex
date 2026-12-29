@@ -187,25 +187,6 @@ class ExportFormatTest extends SearchRegex_Api_Test {
 		}
 	}
 
-	public function testColumnMadePrivateByAFilterIsNotExported() {
-		$this->factory->post->create( [ 'post_excerpt' => 'hunter2secret' ] );
-		$private = function ( $schema ) {
-			foreach ( $schema['columns'] as $pos => $column ) {
-				if ( $column['column'] === 'post_excerpt' ) {
-					$schema['columns'][ $pos ]['private'] = true;
-				}
-			}
-
-			return $schema;
-		};
-		add_filter( 'searchregex_schema_item', $private );
-
-		$results = $this->export_all( 'posts', [ 'format' => 'json' ] );
-
-		remove_filter( 'searchregex_schema_item', $private );
-		$this->assertStringNotContainsString( 'hunter2secret', wp_json_encode( $results ) );
-	}
-
 	public function testActionHookIsNotGivenPasswords() {
 		$this->setNonce();
 		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
