@@ -142,6 +142,7 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 * Add an option to let AI agents replace data, which is off by default
 * Users can no longer be deleted, as this also deletes everything they have written
 * Various improvements to capabilities
+* Fix an error when filtering by whether a post has a parent, or comment meta has a comment
 * Fix bulk delete removing rows that only matched because of an earlier delete, such as child pages
 * Fix bulk actions changing too many or too few rows
 * Fix bulk actions stopping at the first row that cannot be saved. Rows that cannot be saved or deleted are now listed
