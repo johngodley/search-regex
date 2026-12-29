@@ -14,7 +14,8 @@ namespace SearchRegex\Schema;
  *   global?: bool,
  *   join?: string,
  *   joined_by?: string,
- *   options?: list<ColumnOption>
+ *   options?: list<ColumnOption>,
+ *   private?: bool
  * }
  */
 class Column {
@@ -55,6 +56,11 @@ class Column {
 	private string $joined_by = '';
 
 	/**
+	 * Are the values of this column kept from the user?
+	 */
+	private bool $private = false;
+
+	/**
 	 * Any options, if this is a member type
 	 *
 	 * @var list<ColumnOption>
@@ -89,6 +95,10 @@ class Column {
 
 		if ( isset( $schema['global'] ) ) {
 			$this->global = $schema['global'];
+		}
+
+		if ( isset( $schema['private'] ) ) {
+			$this->private = $schema['private'];
 		}
 
 		if ( isset( $schema['join'] ) ) {
@@ -195,6 +205,15 @@ class Column {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Are the values of this column kept from the user?
+	 *
+	 * @return boolean
+	 */
+	public function is_private() {
+		return $this->private;
 	}
 
 	/**

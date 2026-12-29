@@ -182,6 +182,16 @@ class Export extends Action\Action {
 			return $value;
 		}
 
+		// Spreadsheets in some locales split cells on a semicolon, and quoting does not prevent it, so a formula can also
+		// start after one, or after a tab or newline. A plain list item, such as "- apples", is left alone. The start of
+		// the value is checked below
+		$start = strlen( $value ) - strlen( ltrim( $value ) );
+		$value = substr( $value, 0, $start ) . (string) preg_replace(
+			'/[;\t\r\n][\s"]*\K(?=[=@]|[+\-](?! [^|(!;\t\r\n]*(?:[;\t\r\n]|$)))/',
+			'[FORMULA] ',
+			substr( $value, $start )
+		);
+
 		$trimmed = ltrim( $value );
 
 		if ( $trimmed === '' || ! in_array( $trimmed[0], [ '=', '+', '-', '@' ], true ) ) {

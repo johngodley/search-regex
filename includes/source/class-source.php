@@ -39,6 +39,13 @@ abstract class Source {
 	protected string $source_name;
 
 	/**
+	 * Cached private column names
+	 *
+	 * @var array<string, true>|null
+	 */
+	private ?array $private_columns = null;
+
+	/**
 	 * Create a Source\Source object
 	 *
 	 * @param array<string, mixed> $handler Source handler information - an array of `name`, `class`, `label`, and `type`.
@@ -120,6 +127,25 @@ abstract class Source {
 	 * @return string The table name for the source
 	 */
 	abstract public function get_table_name();
+
+	/**
+	 * Get the columns that can be filtered on, but whose values are never shown, exported, or available to shortcodes
+	 *
+	 * @return array<string, true> Column names as keys
+	 */
+	public function get_private_columns() {
+		if ( $this->private_columns === null ) {
+			$this->private_columns = [];
+
+			foreach ( $this->get_schema()['columns'] as $column ) {
+				if ( $column['private'] ?? false ) {
+					$this->private_columns[ $column['column'] ] = true;
+				}
+			}
+		}
+
+		return $this->private_columns;
+	}
 
 	/**
 	 * Return a visible label for the column. This is shown to the user and should be more descriptive than the column name itself

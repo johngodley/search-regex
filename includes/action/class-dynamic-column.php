@@ -13,6 +13,19 @@ class Dynamic_Column {
 	const LOOP_MAX = 10;
 
 	/**
+	 * Characters that shortcode processing acts on, and what stands in for them in text that must be left alone. The
+	 * placeholders use private use characters and digits, so changing case or separators does not affect them.
+	 */
+	private const PROTECTED_CHARS = [
+		'[' => "\u{E000}0\u{E001}",
+		']' => "\u{E000}1\u{E001}",
+		'"' => "\u{E000}2\u{E001}",
+		"'" => "\u{E000}3\u{E001}",
+		'\\' => "\u{E000}4\u{E001}",
+		'&' => "\u{E000}5\u{E001}",
+	];
+
+	/**
 	 * Array of supported shortcodes
 	 *
 	 * @var string[]
@@ -59,6 +72,27 @@ class Dynamic_Column {
 				'date',
 			]
 		);
+	}
+
+	/**
+	 * Stop text being treated as shortcode syntax, such as content captured from the row being replaced. Anyone able to
+	 * write that content could otherwise run shortcodes as the user doing the replacement.
+	 *
+	 * @param string $text Text to protect.
+	 * @return string
+	 */
+	public static function protect_text( $text ) {
+		return strtr( $text, self::PROTECTED_CHARS );
+	}
+
+	/**
+	 * Restore text changed by `protect_text`, once shortcodes have been processed.
+	 *
+	 * @param string $text Text to restore.
+	 * @return string
+	 */
+	public static function restore_text( $text ) {
+		return strtr( $text, array_flip( self::PROTECTED_CHARS ) );
 	}
 
 	/**
@@ -157,7 +191,7 @@ class Dynamic_Column {
 
 		switch ( $tag ) {
 			case 'md5':
-				return md5( do_shortcode( $content ?? '' ) );
+				return md5( self::restore_text( do_shortcode( $content ?? '' ) ) );
 
 			case 'upper':
 				return strtoupper( do_shortcode( $content ?? '' ) );

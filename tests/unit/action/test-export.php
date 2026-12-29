@@ -97,6 +97,27 @@ class ExportTest extends TestCase {
 		$this->assertEquals( '-3.5', $this->preventFormulaInjection( '-3.5' ) );
 	}
 
+	public function testFormulaAfterAnotherCellDelimiterIsPrefixed() {
+		$cases = [
+			'x;=HYPERLINK(A1)' => 'x;[FORMULA] =HYPERLINK(A1)',
+			'x; "=1+1' => 'x; "[FORMULA] =1+1',
+			"x\t@SUM(A1)" => "x\t[FORMULA] @SUM(A1)",
+			"x\r\n-cmd|calc" => "x\r\n[FORMULA] -cmd|calc",
+			"x\n- 1+SUM(A1)" => "x\n[FORMULA] - 1+SUM(A1)",
+			'x;;=1;=2' => 'x;;[FORMULA] =1;[FORMULA] =2',
+		];
+
+		foreach ( $cases as $value => $expected ) {
+			$this->assertSame( $expected, $this->preventFormulaInjection( $value ) );
+		}
+	}
+
+	public function testPlainListsAndSemicolonsAreUnchanged() {
+		foreach ( [ "Fruit:\n- apples\n- pears", 'color: red; font-weight: bold;', 'a; b = c' ] as $value ) {
+			$this->assertSame( $value, $this->preventFormulaInjection( $value ) );
+		}
+	}
+
 	public function testNumberBehindLeadingSpaceIsUnchanged() {
 		$this->assertEquals( '  -10', $this->preventFormulaInjection( '  -10' ) );
 	}

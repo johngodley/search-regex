@@ -108,6 +108,16 @@ class String_Value extends Modifier\Modifier {
 	 * @return array<int, string> Array of match positions
 	 */
 	public function get_replace_positions( $value ) {
+		return array_map( [ Action\Dynamic_Column::class, 'restore_text' ], $this->get_protected_positions( $value ) );
+	}
+
+	/**
+	 * As `get_replace_positions`, but captured content is still protected from shortcode processing
+	 *
+	 * @param string $value Value to search and replace within.
+	 * @return array<int, string> Array of match positions
+	 */
+	private function get_protected_positions( $value ) {
 		if ( $this->search_value === null || $this->search_value === '' || $this->replace_value === null ) {
 			return [];
 		}
@@ -140,7 +150,21 @@ class String_Value extends Modifier\Modifier {
 	}
 
 	/**
-	 * Perform a global replacement
+	 * Process the shortcodes in a replacement, leaving any in the captured content as text
+	 *
+	 * @param string $replacement Replacement, with captured content protected.
+	 * @param int $row_id Row ID.
+	 * @param string $row_value Content being replaced.
+	 * @param array<string, mixed> $raw Raw database data.
+	 * @param Source\Source $source Source.
+	 * @return string
+	 */
+	private function process_shortcodes( $replacement, $row_id, $row_value, array $raw, Source\Source $source ) {
+		return Action\Dynamic_Column::restore_text( apply_filters( 'searchregex_text', $replacement, $row_id, $row_value, $raw, $source->get_schema_item() ) );
+	}
+
+	/**
+	 * Perform a global replacement. Content captured by a regular expression is protected from shortcode processing.
 	 *
 	 * @internal
 	 * @param string $search Search string.
@@ -153,13 +177,41 @@ class String_Value extends Modifier\Modifier {
 	private function replace_all( $search, $replace, $value, $before = '', $after = '' ) {
 		$pattern = Search\Text::get_pattern( $search, $this->search_flags );
 
+		// Global replace. These return null on failure, such as invalid UTF-8 in the content or hitting a PCRE limit
 		if ( ! $this->search_flags->is_regex() ) {
 			// A plain text replacement is literal, so stop $ and \ being treated as a backreference
-			$replace = addcslashes( $replace, '\\$' );
+			return preg_replace( $pattern, $before . addcslashes( $replace, '\\$' ) . $after, $value );
 		}
 
-		// Global replace. This returns null on failure, such as invalid UTF-8 in the content or hitting a PCRE limit
-		return preg_replace( $pattern, $before . $replace . $after, $value );
+		return preg_replace_callback(
+			$pattern,
+			fn( $matches ) => $before . $this->expand_captures( $replace, $matches ) . $after,
+			$value
+		);
+	}
+
+	/**
+	 * Insert captured content into a replacement, supporting the same references as `preg_replace`: $1, \1, and ${1}
+	 *
+	 * @param string $replace Replacement value.
+	 * @param array<int|string, string> $matches Captured content.
+	 * @return string
+	 */
+	private function expand_captures( $replace, array $matches ) {
+		return (string) preg_replace_callback(
+			'/\\\\([\\\\$])|(?:\\$|\\\\)(\d{1,2})|\\$\{(\d{1,2})\}/',
+			function ( $reference ) use ( $matches ) {
+				// An escaped \ or $
+				if ( $reference[1] !== '' ) {
+					return $reference[1];
+				}
+
+				$number = (int) ( $reference[3] ?? $reference[2] );
+
+				return Action\Dynamic_Column::protect_text( $matches[ $number ] ?? '' );
+			},
+			$replace
+		);
 	}
 
 	/**
@@ -186,7 +238,7 @@ class String_Value extends Modifier\Modifier {
 
 		return preg_replace_callback(
 			'@' . $before . '(.*?)' . $after . '@s',
-			fn( $matches ) => apply_filters( 'searchregex_text', $matches[1], $row_id, $row_value, $raw, $source->get_schema_item() ),
+			fn( $matches ) => $this->process_shortcodes( $matches[1], $row_id, $row_value, $raw, $source ),
 			$replaced
 		);
 	}
@@ -248,8 +300,8 @@ class String_Value extends Modifier\Modifier {
 
 			// Show what saving would write, with any shortcodes processed
 			$replacements = array_map(
-				fn( $replacement ) => apply_filters( 'searchregex_text', $replacement, $row_id, $row_value, $raw, $source->get_schema_item() ),
-				$this->get_replace_positions( $row_value )
+				fn( $replacement ) => $this->process_shortcodes( $replacement, $row_id, $row_value, $raw, $source ),
+				$this->get_protected_positions( $row_value )
 			);
 
 			$filter = new Filter\Type\Filter_String(
@@ -270,7 +322,7 @@ class String_Value extends Modifier\Modifier {
 		}
 
 		// Replace a specific position
-		$replacements = $this->get_replace_positions( $row_value );
+		$replacements = $this->get_protected_positions( $row_value );
 		$contexts = Search\Text::get_all( $this->search_value, $this->search_flags, $replacements, $row_value );
 
 		foreach ( $contexts as $context ) {
@@ -280,7 +332,7 @@ class String_Value extends Modifier\Modifier {
 				$replacement = $match->get_replacement();
 				if ( $replacement !== null ) {
 					// Only the replacement is dynamic. Shortcodes in the rest of the content are left alone
-					$match->set_replacement( apply_filters( 'searchregex_text', $replacement, $row_id, $row_value, $raw, $source->get_schema_item() ) );
+					$match->set_replacement( $this->process_shortcodes( $replacement, $row_id, $row_value, $raw, $source ) );
 				}
 
 				$value = $match->replace_at_position( $row_value );

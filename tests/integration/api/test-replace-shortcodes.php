@@ -72,6 +72,62 @@ class ReplaceShortcodesApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 'ZEB [upper]keep[/upper] [date format="Y"] and ZEB', $this->get_content( $post_id ) );
 	}
 
+	public function testCapturedShortcodesAreNotProcessed() {
+		$this->setNonce();
+
+		// Both a bare capture, and one inside a shortcode of the replacement
+		$captured = '[date format="\x3c\\\\b\x3etest"] [value] "q" \'s\' \\ &#91; $1';
+
+		foreach ( [ '$0' => '{' . $captured . '}', '${1}' => $captured, '[lower][upper]\1[/upper][/lower]' => strtolower( $captured ) ] as $replacement => $expected ) {
+			$post_id = $this->create_post( 'start {' . self::CONTENT . '} end' );
+			global $wpdb;
+			$wpdb->update( $wpdb->posts, [ 'post_content' => '{' . $captured . '}' ], [ 'ID' => $post_id ] );
+
+			$result = $this->replace_all( '\{(.*)\}', $replacement, [ 'regex' ] );
+
+			$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
+			$this->assertSame( $expected, $this->get_content( $post_id ), $replacement );
+			wp_delete_post( $post_id, true );
+		}
+	}
+
+	public function testCapturedShortcodesAreNotProcessedForSingleReplace() {
+		$this->setNonce();
+
+		$post_id = $this->create_post( 'a [value] b' );
+		$result = $this->callApi(
+			'source/posts/row/' . $post_id,
+			[
+				'source' => [ 'posts' ],
+				'searchPhrase' => 'value',
+				'searchFlags' => [],
+				'replacement' => [
+					'source' => 'posts',
+					'column' => 'post_content',
+					'operation' => 'replace',
+					'searchValue' => '\[\w+\]',
+					'replaceValue' => '($0)',
+					'searchFlags' => [ 'regex' ],
+					'posId' => 2,
+				],
+			],
+			'POST'
+		);
+
+		$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( 'a ([value]) b', $this->get_content( $post_id ) );
+	}
+
+	public function testMd5HashesTheCapturedText() {
+		$this->setNonce();
+
+		$post_id = $this->create_post( '{["x"]}' );
+		$result = $this->replace_all( '\{(.*)\}', '[md5]$1[/md5]', [ 'regex' ] );
+
+		$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( md5( '["x"]' ), $this->get_content( $post_id ) );
+	}
+
 	public function testSingleReplaceOnlyProcessesShortcodesInReplacement() {
 		$this->setNonce();
 
