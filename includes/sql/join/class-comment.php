@@ -28,7 +28,8 @@ class Comment extends Join {
 	public function __construct( $column ) {
 		global $wpdb;
 
-		$this->column = 'comment_id';
+		// Not the name of a column, so the column being searched is not replaced with the joined one
+		$this->column = 'comment';
 		$this->join_table = $wpdb->commentmeta;
 	}
 
@@ -45,7 +46,8 @@ class Comment extends Join {
 	public function get_select() {
 		global $wpdb;
 
-		return new Sql\Select\Select( Sql\Value::table( $wpdb->comments ), Sql\Value::column( 'comment_id' ), null, true );
+		// The ID being searched, not the joined one, which is empty when the comment does not exist
+		return new Sql\Select\Select( Sql\Value::table( $this->join_table ), Sql\Value::column( 'comment_id' ), null, true );
 	}
 
 	public function get_from() {
