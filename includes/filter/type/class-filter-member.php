@@ -170,19 +170,18 @@ class Filter_Member extends Filter_Type {
 	 * @return Context\Context[]
 	 */
 	private function get_value_context( $value, Source\Source $source, bool $is_excluded ) {
-		if ( count( $this->values ) > 0 ) {
-			$matched = $this->logic === 'exclude' ? ! $is_excluded : in_array( $value, $this->values, true );
+		$matched = count( $this->values ) > 0 && ( $this->logic === 'exclude' ? ! $is_excluded : in_array( $value, $this->values, true ) );
 
-			if ( $matched ) {
-				return $this->get_matched_context( $source, (string) $value );
-			}
+		// A row with none of a joined value, such as a post without tags
+		if ( $this->join && $value === '' ) {
+			return [ new Context\Type\Empty_Type( $matched ) ];
+		}
+
+		if ( $matched ) {
+			return $this->get_matched_context( $source, (string) $value );
 		}
 
 		if ( $this->join ) {
-			if ( $value === '' ) {
-				return [ new Context\Type\Empty_Type() ];
-			}
-
 			return $this->get_unmatched_context( $source, (string) $value, $this->join->get_join_value( (string) $value ) );
 		}
 

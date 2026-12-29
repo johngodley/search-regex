@@ -62,34 +62,51 @@ class TermSearchTest extends SearchRegex_Api_Test {
 		return [ 'column' => 'category', 'logic' => $logic, 'values' => array_map( fn( $name ) => $this->terms[ $name ], $names ) ];
 	}
 
+	private function filters_json( array $filters ) : array {
+		return array_map( fn( $items ) => [ 'type' => 'posts', 'items' => $items ], $filters );
+	}
+
 	/**
-	 * Check a search returns the expected posts. Each filter is ANDed, and the conditions within a filter are ORed
+	 * Perform a search. Each filter is ANDed, and the conditions within a filter are ORed
+	 */
+	private function search( array $filters ) : array {
+		$schema = new Schema\Schema( Source\Manager::get_schema( [ 'posts' ] ) );
+		$sources = Source\Manager::get( [ 'posts' ], Filter\Filter::create( $this->filters_json( $filters ), $schema ) );
+		$search = new Search\Search( $sources );
+
+		return $search->get_search_results( Action\Action::create( 'nothing', [], $schema ), 0, 50 );
+	}
+
+	/**
+	 * Check a search returns the expected posts
 	 */
 	private function assertFinds( array $expected, array ...$filters ) : void {
-		$schema = new Schema\Schema( Source\Manager::get_schema( [ 'posts' ] ) );
-		$json = array_map( fn( $items ) => [ 'type' => 'posts', 'items' => $items ], $filters );
-		$sources = Source\Manager::get( [ 'posts' ], Filter\Filter::create( $json, $schema ) );
-		$search = new Search\Search( $sources );
-		$results = $search->get_search_results( Action\Action::create( 'nothing', [], $schema ), 0, 50 );
-
+		$results = $this->search( $filters );
 		$titles = array_map( fn( $result ) => get_post( $result->to_json()['row_id'] )->post_title, $results['results'] );
 
 		$this->assertSame( $expected, $titles );
-
-		// A regular expression is matched in PHP, so the database can't say how many rows match
-		if ( ! $this->has_regex( $filters ) ) {
-			$this->assertSame( count( $expected ), $results['totals']['matched_rows'] );
-		}
+		$this->assertSame( count( $expected ), $results['totals']['matched_rows'] );
 	}
 
-	private function has_regex( array $filters ) : bool {
-		foreach ( array_merge( ...$filters ) as $item ) {
-			if ( in_array( 'regex', $item['flags'] ?? [], true ) ) {
-				return true;
+	/**
+	 * Get what a search shows in a column of a post
+	 */
+	private function get_contexts( string $title, string $column_id, array ...$filters ) : array {
+		foreach ( $this->search( $filters )['results'] as $result ) {
+			$json = $result->to_json();
+
+			if ( get_post( $json['row_id'] )->post_title !== $title ) {
+				continue;
+			}
+
+			foreach ( $json['columns'] as $column ) {
+				if ( $column['column_id'] === $column_id ) {
+					return $column['contexts'];
+				}
 			}
 		}
 
-		return false;
+		$this->fail( "No $column_id column for $title" );
 	}
 
 	public function testIncludeTag() {
@@ -124,9 +141,57 @@ class TermSearchTest extends SearchRegex_Api_Test {
 		$this->assertFinds( [ 'cat', 'B', 'AB', 'A+cat', 'B+cat', '2cats' ], [ $this->category( 'include', 'C1' ), $this->tag( 'include', 'B' ) ] );
 	}
 
-	public function testExcludeTagWhenMatchingInPhp() {
-		$title = [ 'column' => 'post_title', 'logic' => 'contains', 'value' => 'nothing', 'flags' => [ 'regex' ] ];
+	public function testExcludedTagIsNotHighlightedWhenPostMatchesAnotherCondition() {
+		$title = [ 'column' => 'post_title', 'logic' => 'contains', 'value' => 'AB' ];
+		$contexts = $this->get_contexts( 'AB', 'post_tag', [ $title, $this->tag( 'exclude', 'A' ) ] );
 
-		$this->assertFinds( [ 'none', 'cat', 'B', 'B+cat', '2cats' ], [ $title, $this->tag( 'exclude', 'A' ) ] );
+		$this->assertSame( [ 'value', 'value' ], array_column( $contexts, 'type' ) );
+	}
+
+	public function testPostWithoutTagsShowsAsEmpty() {
+		$contexts = $this->get_contexts( 'none', 'post_tag', [ $this->tag( 'exclude', 'A' ) ] );
+
+		$this->assertSame( [ 'empty' ], array_column( $contexts, 'type' ) );
+	}
+
+	public function testPostWithoutTagsShowsAsEmptyOnceForSeveralConditions() {
+		$include = $this->tag( 'include', 'A' );
+		$exclude = $this->tag( 'exclude', 'B' );
+
+		foreach ( [ [ $include, $exclude ], [ $exclude, $include ] ] as $filter ) {
+			$contexts = $this->get_contexts( 'none', 'post_tag', $filter );
+
+			$this->assertSame( [ 'empty' ], array_column( $contexts, 'type' ) );
+		}
+	}
+
+	public function testAddTagToPostWithoutTagsFoundByExclude() {
+		$this->setNonce();
+
+		$filter = [ $this->tag( 'exclude', 'A' ) ];
+		$contexts = $this->get_contexts( 'none', 'post_tag', $filter );
+		$post_id = get_posts( [ 'title' => 'none', 'fields' => 'ids' ] )[0];
+
+		// The row editor starts with every value that isn't empty, and adds the chosen one
+		$values = array_column( array_filter( $contexts, fn( $context ) => $context['type'] !== 'empty' ), 'value' );
+		$values[] = $this->terms['B'];
+
+		$response = $this->callApi(
+			'source/posts/row/' . $post_id,
+			[
+				'source' => [ 'posts' ],
+				'filters' => $this->filters_json( [ $filter ] ),
+				'replacement' => [
+					'source' => 'posts',
+					'column' => 'post_tag',
+					'operation' => 'replace',
+					'values' => $values,
+				],
+			],
+			'POST'
+		);
+
+		$this->assertEquals( 200, $response->status, wp_json_encode( $response->data ) );
+		$this->assertSame( [ $this->terms['B'] ], wp_get_post_terms( $post_id, 'post_tag', [ 'fields' => 'ids' ] ) );
 	}
 }
