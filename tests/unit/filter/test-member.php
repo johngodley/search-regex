@@ -75,6 +75,15 @@ class FilterMemberTest extends TestCase {
 		$this->assertEquals( "SELECT term_id FROM posts WHERE (term_id NOT IN ('cat', 'dog\'s') OR term_id IS NULL)", $query->get_as_sql() );
 	}
 
+	public function testTermQueryMatchesWithSubquery() {
+		$source = new Schema\Source( [ 'type' => 'posts' ] );
+		$column = new Schema\Column( [ 'column' => 'post_tag', 'type' => 'member', 'options' => 'api', 'join' => 'taxonomy' ], $source );
+		$filter = new Filter\Type\Filter_Member( [ 'values' => [ '2', '3) OR 1=1' ], 'logic' => 'exclude' ], $column );
+		$query = $this->getQueryForFilter( $filter );
+
+		$this->assertEquals( "SELECT 0 AS post_tag FROM posts WHERE NOT EXISTS (SELECT 1 FROM wp_term_relationships AS tr INNER JOIN wp_term_taxonomy AS tt ON tt.term_taxonomy_id=tr.term_taxonomy_id WHERE tr.object_id=wp_posts.ID AND tt.taxonomy='post_tag' AND tt.term_id IN (2, 3))", $query->get_as_sql() );
+	}
+
 	public function testIsValidWithValues() {
 		$options = [ 'values' => [ 1, 2 ], 'logic' => 'include' ];
 		$filter = $this->getFilter( $options );

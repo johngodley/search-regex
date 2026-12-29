@@ -78,6 +78,7 @@ abstract class TestCase extends BaseTestCase {
 		global $wpdb;
 		$wpdb = new class( $column_charset ) {
 			public $prefix = 'wp_';
+			public $posts = 'wp_posts';
 			private string $column_charset;
 
 			public function __construct( string $column_charset ) {
