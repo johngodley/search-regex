@@ -394,6 +394,7 @@ class Post extends Source\Source {
 					'title' => __( 'Password', 'search-regex' ),
 					'multiple' => false,
 					'modify' => false,
+					'private' => true,
 				],
 				[
 					'column' => 'post_modified',

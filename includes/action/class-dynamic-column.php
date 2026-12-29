@@ -13,6 +13,19 @@ class Dynamic_Column {
 	const LOOP_MAX = 10;
 
 	/**
+	 * What shortcode processing treats as brackets. Nothing else is hidden, as WordPress needs to see the real text when it
+	 * sanitises a shortcode inside an HTML attribute.
+	 */
+	private const BRACKETS = [ '&#91;', '&#93;', '[', ']' ];
+
+	/**
+	 * What stands in for each of the brackets, followed by the name guard
+	 *
+	 * @var list<string>
+	 */
+	private static array $placeholders = [];
+
+	/**
 	 * Array of supported shortcodes
 	 *
 	 * @var string[]
@@ -62,13 +75,61 @@ class Dynamic_Column {
 	}
 
 	/**
+	 * Stop text being treated as shortcode syntax, such as content captured from the row being replaced. Anyone able to
+	 * write that content could otherwise run shortcodes as the user doing the replacement.
+	 *
+	 * @param string $text Text to protect.
+	 * @return string
+	 */
+	public static function protect_text( $text ) {
+		return str_replace( self::BRACKETS, array_slice( self::get_placeholders(), 0, count( self::BRACKETS ) ), $text );
+	}
+
+	/**
+	 * Text to put before protected text to stop it forming part of a shortcode name
+	 *
+	 * @return string
+	 */
+	public static function get_name_guard() {
+		return self::get_placeholders()[ count( self::BRACKETS ) ];
+	}
+
+	/**
+	 * Restore text changed by `protect_text`, once shortcodes have been processed.
+	 *
+	 * @param string $text Text to restore.
+	 * @return string
+	 */
+	public static function restore_text( $text ) {
+		return str_replace( self::get_placeholders(), [ ...self::BRACKETS, '' ], $text );
+	}
+
+	/**
+	 * Get the placeholders. They are random so that content cannot already contain them, and be changed when it is restored
+	 *
+	 * @return list<string>
+	 */
+	private static function get_placeholders() {
+		if ( count( self::$placeholders ) === 0 ) {
+			// Digits are not changed by changing case
+			$key = (string) random_int( 100000000, 999999999 );
+
+			foreach ( range( 0, count( self::BRACKETS ) ) as $number ) {
+				self::$placeholders[] = "\u{E000}" . $key . $number . "\u{E001}";
+			}
+		}
+
+		return self::$placeholders;
+	}
+
+	/**
 	 * Process text using only Search Regex shortcodes.
 	 *
 	 * @param string $text Text containing shortcodes.
 	 * @return string
 	 */
 	public function replace_shortcodes( $text ) {
-		return $this->with_shortcodes( fn() => do_shortcode( $text ) );
+		return self::restore_text( $this->with_shortcodes( fn() => do_shortcode( $text ) ) );
 	}
 
 	/**
@@ -139,9 +200,13 @@ class Dynamic_Column {
 	 * @return string
 	 */
 	public function do_shortcode( $attrs, $content, $tag ) {
-		if ( $this->schema === null ) {
+		$source = $this->schema;
+		if ( $source === null ) {
 			return '';
 		}
+
+		// Shortcodes work on the real text, which is protected again before WordPress carries on processing
+		$attrs = array_map( [ self::class, 'restore_text' ], $attrs );
 
 		$named_attrs = [];
 		foreach ( $attrs as $name => $value ) {
@@ -155,21 +220,38 @@ class Dynamic_Column {
 			return '';
 		}
 
+		return self::protect_text( $this->get_shortcode_output( $source, $attrs, $named_attrs, $content, $tag ) );
+	}
+
+	/**
+	 * Get the output of a shortcode
+	 *
+	 * @param Schema\Source $source Source schema.
+	 * @param array<string, mixed>|array<int, string> $attrs Shortcode attributes.
+	 * @param array<string, mixed> $named_attrs Attributes that have a name.
+	 * @param string|null $content Shortcode content.
+	 * @param string $tag Shortcode tag.
+	 * @return string
+	 */
+	private function get_shortcode_output( Schema\Source $source, array $attrs, array $named_attrs, $content, $tag ) {
+		// Process any nested shortcodes before restoring the content, so protected text is not processed
+		$inner = fn() => self::restore_text( do_shortcode( $content ?? '' ) );
+
 		switch ( $tag ) {
 			case 'md5':
-				return md5( do_shortcode( $content ?? '' ) );
+				return md5( $inner() );
 
 			case 'upper':
-				return strtoupper( do_shortcode( $content ?? '' ) );
+				return strtoupper( $inner() );
 
 			case 'lower':
-				return strtolower( do_shortcode( $content ?? '' ) );
+				return strtolower( $inner() );
 
 			case 'dashes':
-				return str_replace( [ '_', ' ' ], '-', do_shortcode( $content ?? '' ) );
+				return str_replace( [ '_', ' ' ], '-', $inner() );
 
 			case 'underscores':
-				return str_replace( [ '-', ' ' ], '_', do_shortcode( $content ?? '' ) );
+				return str_replace( [ '-', ' ' ], '_', $inner() );
 
 			case 'date':
 				return gmdate( $attrs['format'] ?? 'r' );
@@ -187,7 +269,7 @@ class Dynamic_Column {
 				}
 
 				if ( $name && isset( $this->raw[ $name ] ) ) {
-					$schema = $this->schema->get_column( $name );
+					$schema = $source->get_column( $name );
 
 					if ( $schema ) {
 						return $this->get_schema_value( $schema, $named_attrs, $this->raw[ $name ] );
@@ -196,7 +278,7 @@ class Dynamic_Column {
 					return $this->raw[ $name ];
 				}
 
-				$schema = $this->schema->get_column( $name );
+				$schema = $source->get_column( $name );
 				if ( $schema && $schema->get_join_column() ) {
 					return $this->get_schema_join( $schema, $this->row_id, $named_attrs );
 				}
@@ -204,7 +286,7 @@ class Dynamic_Column {
 				return '';
 		}
 
-		return apply_filters( 'searchregex_do_shortcode', '', $tag, $attrs, $content );
+		return apply_filters( 'searchregex_do_shortcode', '', $tag, $attrs, $content === null ? null : self::restore_text( $content ) );
 	}
 
 	/**

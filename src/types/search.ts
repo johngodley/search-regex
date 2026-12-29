@@ -134,6 +134,7 @@ export interface SchemaColumn {
 	multiple?: boolean;
 	joined_by?: string;
 	join?: string;
+	private?: boolean;
 	length?: number;
 	[ key: string ]: any;
 }

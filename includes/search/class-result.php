@@ -77,7 +77,9 @@ class Result {
 	 */
 	public function __construct( $row_id, Source\Source $source, array $columns, array $raw ) {
 		$this->row_id = $row_id;
-		$this->columns = $columns;
+		// Private columns are only used for matching
+		$private = $source->get_private_columns();
+		$this->columns = array_filter( $columns, fn( $column ) => ! isset( $private[ $column->get_column_id() ] ) );
 		$this->raw = $raw;
 		$this->source_type = $source->get_type( $raw );
 		$this->source_name = $source->get_name( $raw );

@@ -72,6 +72,123 @@ class ReplaceShortcodesApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 'ZEB [upper]keep[/upper] [date format="Y"] and ZEB', $this->get_content( $post_id ) );
 	}
 
+	public function testCapturedShortcodesAreNotProcessed() {
+		$this->setNonce();
+
+		// Both a bare capture, and one inside a shortcode of the replacement
+		$captured = '[date format="\x3c\\\\b\x3etest"] [value] "q" \'s\' \\ &#91; $1';
+
+		foreach ( [ '$0' => '{' . $captured . '}', '${1}' => $captured, '[lower][upper]\1[/upper][/lower]' => strtolower( $captured ) ] as $replacement => $expected ) {
+			$post_id = $this->create_post( 'start {' . self::CONTENT . '} end' );
+			global $wpdb;
+			$wpdb->update( $wpdb->posts, [ 'post_content' => '{' . $captured . '}' ], [ 'ID' => $post_id ] );
+
+			$result = $this->replace_all( '\{(.*)\}', $replacement, [ 'regex' ] );
+
+			$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
+			// Some versions of WordPress pad the entity when saving content from a user who can't post unfiltered HTML
+			$this->assertSame( $expected, str_replace( '&#091;', '&#91;', $this->get_content( $post_id ) ), $replacement );
+			wp_delete_post( $post_id, true );
+		}
+	}
+
+	public function testCapturedShortcodesAreNotProcessedForSingleReplace() {
+		$this->setNonce();
+
+		$post_id = $this->create_post( 'a [value] b' );
+		$result = $this->callApi(
+			'source/posts/row/' . $post_id,
+			[
+				'source' => [ 'posts' ],
+				'searchPhrase' => 'value',
+				'searchFlags' => [],
+				'replacement' => [
+					'source' => 'posts',
+					'column' => 'post_content',
+					'operation' => 'replace',
+					'searchValue' => '\[\w+\]',
+					'replaceValue' => '($0)',
+					'searchFlags' => [ 'regex' ],
+					'posId' => 2,
+				],
+			],
+			'POST'
+		);
+
+		$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( 'a ([value]) b', $this->get_content( $post_id ) );
+	}
+
+	public function testCapturedTextInAttributesIsSanitised() {
+		$this->setNonce();
+
+		$templates = [
+			'<a href="[lower]$1[/lower]">x</a>',
+			'<a href="$1[lower][/lower]">x</a>',
+		];
+
+		foreach ( $templates as $template ) {
+			foreach ( [ 'javascript&colon;alert(1)', 'javascript&#58;alert(1)' ] as $captured ) {
+				$post_id = $this->create_post( 'x' );
+				global $wpdb;
+				$wpdb->update( $wpdb->posts, [ 'post_content' => '{' . $captured . '}' ], [ 'ID' => $post_id ] );
+
+				$this->replace_all( '\{(.*)\}', $template, [ 'regex' ] );
+
+				// Either removed, or escaped so that a browser doesn't see it as a colon
+				$this->assertDoesNotMatchRegularExpression( '/javascript(:|&colon;|&#58;)/', $this->get_content( $post_id ), $template . ' ' . $captured );
+				wp_delete_post( $post_id, true );
+			}
+		}
+	}
+
+	public function testCapturedTextCannotChooseAShortcode() {
+		$this->setNonce();
+
+		foreach ( [ 'value', 'column name=post_title', 'date format=Y' ] as $captured ) {
+			$post_id = $this->create_post( '{{' . $captured . '}}' );
+			$this->replace_all( '\{\{(.*?)\}\}', '[$1]', [ 'regex' ] );
+
+			$this->assertSame( '[' . $captured . ']', $this->get_content( $post_id ) );
+			wp_delete_post( $post_id, true );
+		}
+	}
+
+	public function testShortcodesReceiveTheCapturedText() {
+		$this->setNonce();
+		$length = fn( $value, $tag, $attrs, $content ) => (string) strlen( $content );
+		$add = fn( $codes ) => [ ...$codes, 'len' ];
+		add_filter( 'searchregex_shortcodes', $add );
+		add_filter( 'searchregex_do_shortcode', $length, 10, 4 );
+
+		$post_id = $this->create_post( '{a[b]c}' );
+		$this->replace_all( '\{(.*)\}', '[len]$1[/len] [column name="$1"][upper][lower]$1[/lower][/upper]', [ 'regex' ] );
+
+		remove_filter( 'searchregex_shortcodes', $add );
+		remove_filter( 'searchregex_do_shortcode', $length );
+		$this->assertSame( '5 A[B]C', $this->get_content( $post_id ) );
+	}
+
+	public function testContentResemblingPlaceholdersIsUnchanged() {
+		$this->setNonce();
+
+		$captured = "\u{E000}0\u{E001} \u{E000}2\u{E001} \u{E000}4\u{E001}";
+		$post_id = $this->create_post( '{' . $captured . '}' );
+		$this->replace_all( '\{(.*)\}', '[upper]$1[/upper] $1', [ 'regex' ] );
+
+		$this->assertSame( $captured . ' ' . $captured, $this->get_content( $post_id ) );
+	}
+
+	public function testMd5HashesTheCapturedText() {
+		$this->setNonce();
+
+		$post_id = $this->create_post( '{["x"]}' );
+		$result = $this->replace_all( '\{(.*)\}', '[md5]$1[/md5]', [ 'regex' ] );
+
+		$this->assertEquals( 200, $result->status, wp_json_encode( $result->data ) );
+		$this->assertSame( md5( '["x"]' ), $this->get_content( $post_id ) );
+	}
+
 	public function testSingleReplaceOnlyProcessesShortcodesInReplacement() {
 		$this->setNonce();
 

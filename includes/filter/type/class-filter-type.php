@@ -140,6 +140,10 @@ abstract class Filter_Type {
 		}
 
 		if ( $schema->get_type() === 'member' ) {
+			if ( $schema->is_private() ) {
+				return new Filter_Password( $item, $schema );
+			}
+
 			return new Filter_Member( $item, $schema );
 		}
 

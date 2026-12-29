@@ -97,6 +97,159 @@ class ExportFormatTest extends SearchRegex_Api_Test {
 		$this->assertSame( [], $this->export_all( 'posts', [ 'selectedOnly' => true ], [ 'filters' => [ $filter ] ] ) );
 	}
 
+	public function testPostPasswordIsNeverReturned() {
+		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
+		$filter = [ 'type' => 'posts', 'items' => [ [ 'column' => 'post_password', 'logic' => 'include', 'values' => [ 'password' ] ] ] ];
+
+		foreach ( [ 'json', 'csv', 'sql' ] as $format ) {
+			foreach ( [ [], [ 'filters' => [ $filter ] ] ] as $search ) {
+				$results = $this->export_all( 'posts', [ 'format' => $format ], $search );
+
+				$this->assertNotEmpty( $results, $format );
+				$this->assertStringNotContainsString( 'hunter2secret', wp_json_encode( $results ), $format );
+			}
+		}
+
+		$result = $this->callApi(
+			'search',
+			[
+				'source' => [ 'posts' ],
+				'action' => 'nothing',
+				'view' => [ 'posts__post_password' ],
+				'filters' => [ $filter ],
+				'page' => 0,
+				'perPage' => 25,
+			],
+			'POST'
+		);
+
+		$this->assertCount( 1, $result->data['results'] );
+		$this->assertSame( [], $result->data['results'][0]['columns'] );
+	}
+
+	public function testPasswordFilterMatchesOnWhetherThereIsAPassword() {
+		global $wpdb;
+
+		$wpdb->query( "DELETE FROM {$wpdb->posts}" );
+		$this->setNonce();
+		$secret = $this->factory->post->create( [ 'post_password' => 'hunter2secret', 'post_content' => 'zebra' ] );
+		$open = $this->factory->post->create( [ 'post_content' => 'zebra' ] );
+
+		$cases = [
+			[ 'include', [ 'password' ], [ $secret ] ],
+			[ 'include', [ 'nopassword' ], [ $open ] ],
+			[ 'include', [ 'password', 'nopassword' ], [ $secret, $open ] ],
+			[ 'exclude', [ 'password' ], [ $open ] ],
+			[ 'exclude', [ 'nopassword' ], [ $secret ] ],
+			[ 'exclude', [ 'password', 'nopassword' ], [] ],
+		];
+
+		foreach ( $cases as [ $logic, $values, $expected ] ) {
+			// A regular expression search checks the rows in PHP, rather than only in the database
+			foreach ( [ [], [ 'searchPhrase' => 'z.bra', 'searchFlags' => [ 'regex' ] ] ] as $search ) {
+				$result = $this->search_password( $logic, $values, $search );
+
+				$this->assertSame( 200, $result->status );
+				$this->assertEqualsCanonicalizing( $expected, array_column( $result->data['results'], 'row_id' ), $logic . ' ' . implode( ',', $values ) );
+			}
+		}
+	}
+
+	public function testBothPasswordStatesCanBeCombinedWithAnotherCondition() {
+		$this->setNonce();
+		$post_id = $this->factory->post->create( [ 'post_title' => 'no match here' ] );
+
+		$result = $this->search_password(
+			'include',
+			[ 'password', 'nopassword' ],
+			[
+				'filters' => [
+					[
+						'type' => 'posts',
+						'items' => [
+							[ 'column' => 'post_password', 'logic' => 'include', 'values' => [ 'password', 'nopassword' ] ],
+							[ 'column' => 'post_title', 'logic' => 'contains', 'value' => 'zebra' ],
+						],
+					],
+				],
+			]
+		);
+
+		$this->assertContains( $post_id, array_column( $result->data['results'], 'row_id' ) );
+	}
+
+	public function testExportOfOnlyPasswordsIsEmpty() {
+		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
+		$filter = [ 'type' => 'posts', 'items' => [ [ 'column' => 'post_password', 'logic' => 'include', 'values' => [ 'password' ] ] ] ];
+
+		foreach ( [ 'json', 'csv' ] as $format ) {
+			$this->assertSame( [], $this->export_all( 'posts', [ 'format' => $format, 'selectedOnly' => true ], [ 'filters' => [ $filter ] ] ) );
+		}
+	}
+
+	public function testActionHookIsNotGivenPasswords() {
+		$this->setNonce();
+		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
+		$seen = [];
+		$listener = function ( $row, $row_id, $source, $columns ) use ( &$seen ) {
+			$seen[] = [ array_key_exists( 'post_password', $row ), array_key_exists( 'post_password', $columns ) ];
+		};
+		add_action( 'searchregex_test_private', $listener, 10, 4 );
+
+		$this->search_password( 'include', [ 'password' ], [ 'action' => 'action', 'actionOption' => [ 'hook' => 'searchregex_test_private' ], 'save' => true ] );
+
+		remove_action( 'searchregex_test_private', $listener, 10 );
+		$this->assertSame( [ [ false, false ] ], $seen );
+	}
+
+	public function testPasswordCannotBeGuessedWithAFilter() {
+		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
+		$this->setNonce();
+
+		foreach ( [ [ 'hunter2secret' ], [ 'password', 'hunter2secret' ], [ '' ] ] as $values ) {
+			$this->assertSame( 400, $this->search_password( 'include', $values )->status );
+		}
+	}
+
+	private function search_password( string $logic, array $values, array $search = [] ) {
+		return $this->callApi(
+			'search',
+			array_merge(
+				[
+					'source' => [ 'posts' ],
+					'filters' => [ [ 'type' => 'posts', 'items' => [ [ 'column' => 'post_password', 'logic' => $logic, 'values' => $values ] ] ] ],
+					'page' => 0,
+					'perPage' => 25,
+				], $search
+			),
+			'POST'
+		);
+	}
+
+	public function testPostPasswordIsNotAvailableToShortcodes() {
+		$this->setNonce();
+		$post_id = $this->factory->post->create( [ 'post_content' => 'zebra', 'post_password' => 'hunter2secret' ] );
+
+		$this->callApi(
+			'search',
+			[
+				'source' => [ 'posts' ],
+				'searchPhrase' => 'zebra',
+				'searchFlags' => [],
+				'action' => 'replace',
+				'replacement' => '[column name="post_password"]',
+				'save' => true,
+				'page' => 0,
+				'perPage' => 25,
+			],
+			'POST'
+		);
+
+		clean_post_cache( $post_id );
+		$this->assertSame( '', get_post( $post_id )->post_content );
+		$this->assertSame( 'hunter2secret', get_post( $post_id )->post_password );
+	}
+
 	public function testOtherFormatsKeepEveryColumn() {
 		$this->factory->post->create();
 

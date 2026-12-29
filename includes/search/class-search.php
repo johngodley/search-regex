@@ -559,6 +559,9 @@ class Search {
 		// Only used to decide the matches, and not part of the row's data
 		$row = array_filter( $row, fn( $key ) => strpos( $key, 'searchregex_match_' ) !== 0, ARRAY_FILTER_USE_KEY );
 
+		// Actions, and any shortcodes they process, don't get private values
+		$row = array_diff_key( $row, $source->get_private_columns() );
+
 		// Perform the actions, if we are saving
 		$matches = $action->perform( $row_id, $row, $source, $matches );
 		if ( $matches instanceof WP_Error ) {

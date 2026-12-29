@@ -83,6 +83,9 @@ class Export extends Action\Action {
 			return parent::get_results( $results );
 		}
 
+		// A row can have nothing to export, such as when only private columns were selected
+		$results['results'] = array_values( array_filter( $results['results'], fn( $item ) => count( $item->get_columns() ) > 0 ) );
+
 		// Convert to whatever the chosen format is
 		$results['results'] = array_map(
 			function ( $item ) {
@@ -173,6 +176,10 @@ class Export extends Action\Action {
 	 * strings (eg. "-10", "+3.5") are exempt, since a leading +/- there is a sign, not a formula.
 	 *
 	 * [FORMULA] is used to avoid being removed by spreadsheet applications.
+	 *
+	 * Protection applies to the file read as comma-delimited CSV, so only the start of a value is checked. A spreadsheet
+	 * that splits on another character, such as a semicolon, can start a cell part way through a value. This is not
+	 * handled, as it can't be told apart from ordinary content without altering it.
 	 *
 	 * @param mixed $value Column value.
 	 * @return mixed

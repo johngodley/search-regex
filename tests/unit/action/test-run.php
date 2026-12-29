@@ -131,9 +131,12 @@ class RunTest extends TestCase {
 	}
 
 	private function getSource(): Source\Source {
-		return $this->getMockBuilder( Source\Source::class )
+		$source = $this->getMockBuilder( Source\Source::class )
 			->disableOriginalConstructor()
 			->getMockForAbstractClass();
+		$source->method( 'get_schema' )->willReturn( [ 'columns' => [] ] );
+
+		return $source;
 	}
 
 	public function testPerformFiresHookWhenInSaveMode() {

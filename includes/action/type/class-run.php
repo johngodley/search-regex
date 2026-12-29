@@ -69,7 +69,10 @@ class Run extends Action {
 			return $columns;
 		}
 
-		do_action( $this->hook, $row, $row_id, $source, $columns );
+		$private = $source->get_private_columns();
+		$visible = array_filter( $columns, fn( $column ) => ! isset( $private[ $column->get_column_id() ] ) );
+
+		do_action( $this->hook, $row, $row_id, $source, $visible );
 
 		return $columns;
 	}
