@@ -62,16 +62,30 @@ function Replacement( props: ReplacementProps ): JSX.Element {
 
 	return (
 		<Dropdown
+			as="span"
 			renderToggle={ ( _isOpen: boolean, toggle: () => void ) => (
-				<button
-					onClick={ () => toggleIt( toggle ) }
+				// Not a <button>: browsers don't let its text be selected and copied with the surrounding context
+				<span
+					role="button"
+					tabIndex={ 0 }
+					onClick={ ( ev ) => {
+						// Ending a drag-select on the match shouldn't open the replace form
+						if ( ev.currentTarget.ownerDocument.defaultView?.getSelection()?.isCollapsed !== false ) {
+							toggleIt( toggle );
+						}
+					} }
+					onKeyDown={ ( ev ) => {
+						if ( ev.key === 'Enter' || ev.key === ' ' ) {
+							ev.preventDefault();
+							toggleIt( toggle );
+						}
+					} }
 					title={ __( 'Click to replace match', 'search-regex' ) }
 					className={ clsx( {
 						'searchregex-result__replaced': typeOfReplacement === 'replace',
 						'searchregex-result__highlight': typeOfReplacement === 'match',
 						'searchregex-result__deleted': typeOfReplacement === 'delete',
 					} ) }
-					type="button"
 				>
 					<ReplacementPhrase
 						match={
@@ -81,7 +95,7 @@ function Replacement( props: ReplacementProps ): JSX.Element {
 						}
 						originalMatch={ match }
 					/>
-				</button>
+				</span>
 			) }
 			hasArrow
 			onClose={ reset }
