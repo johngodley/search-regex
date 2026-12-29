@@ -100,11 +100,11 @@ class ExportTest extends TestCase {
 	public function testFormulaAfterAnotherCellDelimiterIsPrefixed() {
 		$cases = [
 			'x;=HYPERLINK(A1)' => 'x;[FORMULA] =HYPERLINK(A1)',
-			'x; "=1+1' => 'x; "[FORMULA] =1+1',
+			'x; "=SUM(A1)' => 'x; "[FORMULA] =SUM(A1)',
 			"x\t@SUM(A1)" => "x\t[FORMULA] @SUM(A1)",
 			"x\r\n-cmd|calc" => "x\r\n[FORMULA] -cmd|calc",
 			"x\n- 1+SUM(A1)" => "x\n[FORMULA] - 1+SUM(A1)",
-			'x;;=1;=2' => 'x;;[FORMULA] =1;[FORMULA] =2',
+			'x;;=a(1);+b(2)' => 'x;;[FORMULA] =a(1);[FORMULA] +b(2)',
 		];
 
 		foreach ( $cases as $value => $expected ) {
@@ -113,9 +113,24 @@ class ExportTest extends TestCase {
 	}
 
 	public function testPlainListsAndSemicolonsAreUnchanged() {
-		foreach ( [ "Fruit:\n- apples\n- pears", 'color: red; font-weight: bold;', 'a; b = c' ] as $value ) {
+		$values = [
+			"Fruit:\n- apples\n- pears (green)",
+			'color:red;-webkit-box-shadow:none',
+			'a &lt;= b',
+			"t\n-5\n+3.5",
+			"a\n---\nb",
+			'a;-)',
+		];
+
+		foreach ( $values as $value ) {
 			$this->assertSame( $value, $this->preventFormulaInjection( $value ) );
 		}
+	}
+
+	public function testLongRunOfNewlinesIsUnchanged() {
+		$value = 'a' . str_repeat( "\n", 100000 ) . 'b';
+
+		$this->assertSame( $value, $this->preventFormulaInjection( $value ) );
 	}
 
 	public function testNumberBehindLeadingSpaceIsUnchanged() {

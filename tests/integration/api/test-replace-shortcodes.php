@@ -118,6 +118,56 @@ class ReplaceShortcodesApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 'a ([value]) b', $this->get_content( $post_id ) );
 	}
 
+	public function testCapturedTextInAttributesIsSanitised() {
+		$this->setNonce();
+
+		$templates = [
+			'<a href="[lower]$1[/lower]">x</a>',
+			'<a href="$1[lower][/lower]">x</a>',
+		];
+
+		foreach ( $templates as $template ) {
+			foreach ( [ 'javascript&colon;alert(1)', 'javascript&#58;alert(1)' ] as $captured ) {
+				$post_id = $this->create_post( 'x' );
+				global $wpdb;
+				$wpdb->update( $wpdb->posts, [ 'post_content' => '{' . $captured . '}' ], [ 'ID' => $post_id ] );
+
+				$this->replace_all( '\{(.*)\}', $template, [ 'regex' ] );
+
+				// Either removed, or escaped so that a browser doesn't see it as a colon
+				$this->assertDoesNotMatchRegularExpression( '/javascript(:|&colon;|&#58;)/', $this->get_content( $post_id ), $template . ' ' . $captured );
+				wp_delete_post( $post_id, true );
+			}
+		}
+	}
+
+	public function testCapturedTextCannotChooseAShortcode() {
+		$this->setNonce();
+
+		foreach ( [ 'value', 'column name=post_title', 'date format=Y' ] as $captured ) {
+			$post_id = $this->create_post( '{{' . $captured . '}}' );
+			$this->replace_all( '\{\{(.*?)\}\}', '[$1]', [ 'regex' ] );
+
+			$this->assertSame( '[' . $captured . ']', $this->get_content( $post_id ) );
+			wp_delete_post( $post_id, true );
+		}
+	}
+
+	public function testShortcodesReceiveTheCapturedText() {
+		$this->setNonce();
+		$length = fn( $value, $tag, $attrs, $content ) => (string) strlen( $content );
+		$add = fn( $codes ) => [ ...$codes, 'len' ];
+		add_filter( 'searchregex_shortcodes', $add );
+		add_filter( 'searchregex_do_shortcode', $length, 10, 4 );
+
+		$post_id = $this->create_post( '{a[b]c}' );
+		$this->replace_all( '\{(.*)\}', '[len]$1[/len] [column name="$1"][upper][lower]$1[/lower][/upper]', [ 'regex' ] );
+
+		remove_filter( 'searchregex_shortcodes', $add );
+		remove_filter( 'searchregex_do_shortcode', $length );
+		$this->assertSame( '5 A[B]C', $this->get_content( $post_id ) );
+	}
+
 	public function testMd5HashesTheCapturedText() {
 		$this->setNonce();
 

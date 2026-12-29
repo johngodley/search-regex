@@ -200,17 +200,26 @@ class String_Value extends Modifier\Modifier {
 	private function expand_captures( $replace, array $matches ) {
 		return (string) preg_replace_callback(
 			'/\\\\([\\\\$])|(?:\\$|\\\\)(\d{1,2})|\\$\{(\d{1,2})\}/',
-			function ( $reference ) use ( $matches ) {
+			function ( $reference ) use ( $replace, $matches ) {
 				// An escaped \ or $
-				if ( $reference[1] !== '' ) {
-					return $reference[1];
+				if ( $reference[1][0] !== '' ) {
+					return $reference[1][0];
 				}
 
-				$number = (int) ( $reference[3] ?? $reference[2] );
+				$number = (int) ( $reference[3][0] ?? $reference[2][0] );
+				$captured = Action\Dynamic_Column::protect_text( $matches[ $number ] ?? '' );
 
-				return Action\Dynamic_Column::protect_text( $matches[ $number ] ?? '' );
+				// In something like [$1] the captured text must not choose which shortcode runs
+				if ( $captured !== '' && preg_match( '/\[[^\s\[\]<>&\/="\']*$/', substr( $replace, 0, $reference[0][1] ) ) === 1 ) {
+					return Action\Dynamic_Column::NAME_GUARD . $captured;
+				}
+
+				return $captured;
 			},
-			$replace
+			$replace,
+			-1,
+			$count,
+			PREG_OFFSET_CAPTURE
 		);
 	}
 

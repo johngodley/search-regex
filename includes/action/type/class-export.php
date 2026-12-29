@@ -83,6 +83,9 @@ class Export extends Action\Action {
 			return parent::get_results( $results );
 		}
 
+		// A row can have nothing to export, such as when only private columns were selected
+		$results['results'] = array_values( array_filter( $results['results'], fn( $item ) => count( $item->get_columns() ) > 0 ) );
+
 		// Convert to whatever the chosen format is
 		$results['results'] = array_map(
 			function ( $item ) {
@@ -183,15 +186,21 @@ class Export extends Action\Action {
 		}
 
 		// Spreadsheets in some locales split cells on a semicolon, and quoting does not prevent it, so a formula can also
-		// start after one, or after a tab or newline. A plain list item, such as "- apples", is left alone. The start of
-		// the value is checked below
+		// start after one, or after a tab or newline. Ordinary content often has these characters, so here it must also
+		// look able to do something: call a function, or use a pipe. The start of the value is checked below
 		$start = strlen( $value ) - strlen( ltrim( $value ) );
-		$value = substr( $value, 0, $start ) . (string) preg_replace(
-			'/[;\t\r\n][\s"]*\K(?=[=@]|[+\-](?! [^|(!;\t\r\n]*(?:[;\t\r\n]|$)))/',
+		$rest = preg_replace(
+			'/[;\t\r\n][\s;"]*+(*SKIP)\K(?=[=@+\-][^;\t\r\n]*?(?:[A-Za-z0-9_.]\(|\|))/',
 			'[FORMULA] ',
 			substr( $value, $start )
 		);
 
+		// The value could not be checked
+		if ( $rest === null ) {
+			return '[FORMULA] ' . $value;
+		}
+
+		$value = substr( $value, 0, $start ) . $rest;
 		$trimmed = ltrim( $value );
 
 		if ( $trimmed === '' || ! in_array( $trimmed[0], [ '=', '+', '-', '@' ], true ) ) {

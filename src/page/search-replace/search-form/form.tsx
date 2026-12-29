@@ -96,6 +96,7 @@ function getColumnsForDropdown(
 			const columns = sourceSchema.columns.filter(
 				( column ) =>
 					column.column &&
+					! column.private &&
 					! hasFilter( filters, source, column.column ) &&
 					! hasAction( actions, source, column.column )
 			);

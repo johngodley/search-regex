@@ -52,9 +52,11 @@ class Filter_Password extends Filter_Member {
 				$query->add_where( new Sql\Where\Where_In( $select, 'NOT IN', [ '' ] ) );
 			} elseif ( $states === [ self::NO_PASSWORD ] ) {
 				$query->add_where( new Sql\Where\Where_In( $select, 'IN', [ '' ] ) );
-			} elseif ( $states === [] ) {
-				// Excluding both leaves nothing
-				$query->add_where( new Sql\Where\Where_And( [ new Sql\Where\Where_In( $select, 'IN', [ '' ] ), new Sql\Where\Where_In( $select, 'NOT IN', [ '' ] ) ] ) );
+			} else {
+				// Both states match everything, and excluding both matches nothing. A condition is still needed, as it may be
+				// ORed with the conditions of other filters
+				$either = [ new Sql\Where\Where_In( $select, 'IN', [ '' ] ), new Sql\Where\Where_In( $select, 'NOT IN', [ '' ] ) ];
+				$query->add_where( $states === [] ? new Sql\Where\Where_And( $either ) : new Sql\Where\Where_Or( $either ) );
 			}
 		}
 

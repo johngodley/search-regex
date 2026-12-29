@@ -155,6 +155,53 @@ class ExportFormatTest extends SearchRegex_Api_Test {
 		}
 	}
 
+	public function testBothPasswordStatesCanBeCombinedWithAnotherCondition() {
+		$this->setNonce();
+		$post_id = $this->factory->post->create( [ 'post_title' => 'no match here' ] );
+
+		$result = $this->search_password(
+			'include',
+			[ 'password', 'nopassword' ],
+			[
+				'filters' => [
+					[
+						'type' => 'posts',
+						'items' => [
+							[ 'column' => 'post_password', 'logic' => 'include', 'values' => [ 'password', 'nopassword' ] ],
+							[ 'column' => 'post_title', 'logic' => 'contains', 'value' => 'zebra' ],
+						],
+					],
+				],
+			]
+		);
+
+		$this->assertContains( $post_id, array_column( $result->data['results'], 'row_id' ) );
+	}
+
+	public function testExportOfOnlyPasswordsIsEmpty() {
+		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
+		$filter = [ 'type' => 'posts', 'items' => [ [ 'column' => 'post_password', 'logic' => 'include', 'values' => [ 'password' ] ] ] ];
+
+		foreach ( [ 'json', 'csv' ] as $format ) {
+			$this->assertSame( [], $this->export_all( 'posts', [ 'format' => $format, 'selectedOnly' => true ], [ 'filters' => [ $filter ] ] ) );
+		}
+	}
+
+	public function testActionHookIsNotGivenPasswords() {
+		$this->setNonce();
+		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
+		$seen = [];
+		$listener = function ( $row, $row_id, $source, $columns ) use ( &$seen ) {
+			$seen[] = [ array_key_exists( 'post_password', $row ), array_key_exists( 'post_password', $columns ) ];
+		};
+		add_action( 'searchregex_test_private', $listener, 10, 4 );
+
+		$this->search_password( 'include', [ 'password' ], [ 'action' => 'action', 'actionOption' => [ 'hook' => 'searchregex_test_private' ], 'save' => true ] );
+
+		remove_action( 'searchregex_test_private', $listener, 10 );
+		$this->assertSame( [ [ false, false ] ], $seen );
+	}
+
 	public function testPasswordCannotBeGuessedWithAFilter() {
 		$this->factory->post->create( [ 'post_password' => 'hunter2secret' ] );
 		$this->setNonce();
