@@ -221,24 +221,11 @@ class Filter_Keyvalue extends Filter_Type {
 			return [];
 		}
 
-		$matches = [];
-		$found = false;
-
+		// Group by key, so the order is the same as the WordPress meta functions
+		$pairs = [];
 		foreach ( $join->get_values( array_map( 'intval', $raw_values ) ) as $row ) {
 			$key = $this->get_value_context( $source, $action, $this->key, $this->key_logic, $this->key_flags, $row->meta_key );
 			$value = $this->get_value_context( $source, $action, $this->value, $this->value_logic, $this->value_flags, (string) $row->meta_value );
-			$found = $found || ( ( $this->key === null || $key->is_matched() ) && ( $this->value === null || $value->is_matched() ) );
-			$matches[] = [ $row, $key, $value ];
-		}
-
-		// Group by key, so the order is the same as the WordPress meta functions
-		$pairs = [];
-		foreach ( $matches as [ $row, $key, $value ] ) {
-			// A match needs one item to have both the key and the value. The database query may not have checked this
-			if ( ! $found ) {
-				$key = $this->get_unmatched_context( $source, $row->meta_key, $row->meta_key )[0];
-				$value = $this->get_unmatched_context( $source, (string) $row->meta_value, (string) $row->meta_value )[0];
-			}
 
 			$pairs[ $row->meta_key ][] = new Context\Type\Pair( $key, $value, intval( $row->meta_id, 10 ), $row->meta_key, (string) $row->meta_value );
 		}
@@ -281,8 +268,7 @@ class Filter_Keyvalue extends Filter_Type {
 	 * @return Context\Context[]
 	 */
 	private function get_value( Source\Source $source, Action\Action $action, $logic, $match_value, $flags, $label ) {
-		// The same comparison as the database, which may ignore case
-		$matched = $flags->is_case_insensitive() ? mb_strtolower( $label ) === mb_strtolower( $match_value ) : $label === $match_value;
+		$matched = $label === $match_value;
 		$equal_match = $logic === 'equals' && $matched;
 		$notequal_unmatched = $logic === 'notequals' && ! $matched;
 
