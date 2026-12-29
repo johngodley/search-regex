@@ -211,7 +211,7 @@ class String_Value extends Modifier\Modifier {
 
 				// In something like [$1] the captured text must not choose which shortcode runs
 				if ( $captured !== '' && preg_match( '/\[[^\s\[\]<>&\/="\']*$/', substr( $replace, 0, $reference[0][1] ) ) === 1 ) {
-					return Action\Dynamic_Column::NAME_GUARD . $captured;
+					return Action\Dynamic_Column::get_name_guard() . $captured;
 				}
 
 				return $captured;

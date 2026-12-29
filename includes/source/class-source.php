@@ -137,7 +137,7 @@ abstract class Source {
 		if ( $this->private_columns === null ) {
 			$this->private_columns = [];
 
-			foreach ( $this->get_schema()['columns'] as $column ) {
+			foreach ( $this->get_schema_for_source()['columns'] as $column ) {
 				if ( $column['private'] ?? false ) {
 					$this->private_columns[ $column['column'] ] = true;
 				}

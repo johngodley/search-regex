@@ -169,6 +169,16 @@ class ReplaceShortcodesApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( '5 A[B]C', $this->get_content( $post_id ) );
 	}
 
+	public function testContentResemblingPlaceholdersIsUnchanged() {
+		$this->setNonce();
+
+		$captured = "\u{E000}0\u{E001} \u{E000}2\u{E001} \u{E000}4\u{E001}";
+		$post_id = $this->create_post( '{' . $captured . '}' );
+		$this->replace_all( '\{(.*)\}', '[upper]$1[/upper] $1', [ 'regex' ] );
+
+		$this->assertSame( $captured . ' ' . $captured, $this->get_content( $post_id ) );
+	}
+
 	public function testMd5HashesTheCapturedText() {
 		$this->setNonce();
 

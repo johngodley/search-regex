@@ -13,20 +13,17 @@ class Dynamic_Column {
 	const LOOP_MAX = 10;
 
 	/**
-	 * What shortcode processing treats as brackets, and what stands in for them in text that must be left alone. Nothing
-	 * else is hidden, as WordPress needs to see the real text when it sanitises a shortcode inside an HTML attribute.
+	 * What shortcode processing treats as brackets. Nothing else is hidden, as WordPress needs to see the real text when it
+	 * sanitises a shortcode inside an HTML attribute.
 	 */
-	private const PROTECTED_TEXT = [
-		'&#91;' => "\u{E000}0\u{E001}",
-		'&#93;' => "\u{E000}1\u{E001}",
-		'[' => "\u{E000}2\u{E001}",
-		']' => "\u{E000}3\u{E001}",
-	];
+	private const BRACKETS = [ '&#91;', '&#93;', '[', ']' ];
 
 	/**
-	 * Put before protected text to stop it forming part of a shortcode name
+	 * What stands in for each of the brackets, followed by the name guard
+	 *
+	 * @var list<string>
 	 */
-	const NAME_GUARD = "\u{E000}4\u{E001}";
+	private static array $placeholders = [];
 
 	/**
 	 * Array of supported shortcodes
@@ -85,7 +82,16 @@ class Dynamic_Column {
 	 * @return string
 	 */
 	public static function protect_text( $text ) {
-		return strtr( $text, self::PROTECTED_TEXT );
+		return str_replace( self::BRACKETS, array_slice( self::get_placeholders(), 0, count( self::BRACKETS ) ), $text );
+	}
+
+	/**
+	 * Text to put before protected text to stop it forming part of a shortcode name
+	 *
+	 * @return string
+	 */
+	public static function get_name_guard() {
+		return self::get_placeholders()[ count( self::BRACKETS ) ];
 	}
 
 	/**
@@ -95,7 +101,25 @@ class Dynamic_Column {
 	 * @return string
 	 */
 	public static function restore_text( $text ) {
-		return strtr( $text, array_flip( self::PROTECTED_TEXT ) + [ self::NAME_GUARD => '' ] );
+		return str_replace( self::get_placeholders(), [ ...self::BRACKETS, '' ], $text );
+	}
+
+	/**
+	 * Get the placeholders. They are random so that content cannot already contain them, and be changed when it is restored
+	 *
+	 * @return list<string>
+	 */
+	private static function get_placeholders() {
+		if ( count( self::$placeholders ) === 0 ) {
+			// Digits are not changed by changing case
+			$key = (string) random_int( 100000000, 999999999 );
+
+			foreach ( range( 0, count( self::BRACKETS ) ) as $number ) {
+				self::$placeholders[] = "\u{E000}" . $key . $number . "\u{E001}";
+			}
+		}
+
+		return self::$placeholders;
 	}
 
 	/**
