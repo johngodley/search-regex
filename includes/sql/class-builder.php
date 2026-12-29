@@ -44,6 +44,30 @@ class Builder {
 	}
 
 	/**
+	 * Get the first column of every row
+	 *
+	 * @param Query                  $query Query.
+	 * @param Modifier\Modifier|null $modifier Modifier.
+	 * @return list<string>|\WP_Error
+	 */
+	public function get_column( Query $query, $modifier = null ) {
+		global $wpdb;
+
+		$sql = $query->get_as_sql( $modifier );
+
+		$this->log_sql( 'SQL get_column', $sql );
+
+		// Known query
+		// phpcs:ignore
+		$results = $wpdb->get_col( $sql );
+		if ( $wpdb->last_error ) {
+			return $this->get_db_error( $sql );
+		}
+
+		return $results;
+	}
+
+	/**
 	 * Get single row
 	 *
 	 * @param Query                  $query Query.
