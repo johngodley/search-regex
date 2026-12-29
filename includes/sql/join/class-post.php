@@ -45,6 +45,9 @@ class Post extends Join {
 		} elseif ( $source === 'comment' ) {
 			$this->source = $wpdb->comments;
 			$this->join_column = 'comment_post_ID';
+		} elseif ( $source === 'posts' ) {
+			$this->source = $wpdb->posts;
+			$this->join_column = 'post_parent';
 		}
 	}
 
@@ -68,7 +71,8 @@ class Post extends Join {
 		$source = Sql\Value::table( $this->source );
 		$column = Sql\Value::column( $this->join_column );
 
-		return new Sql\From( Sql\Value::safe_raw( sprintf( "LEFT JOIN {$wpdb->posts} ON {$wpdb->posts}.ID=%s.%s", $source->get_value(), $column->get_value() ) ) );
+		// Aliased, as the posts table may also be the one being searched
+		return new Sql\From( Sql\Value::safe_raw( sprintf( "LEFT JOIN {$wpdb->posts} AS joined_post ON joined_post.ID=%s.%s", $source->get_value(), $column->get_value() ) ) );
 	}
 
 	public function get_join_column() {
@@ -76,9 +80,7 @@ class Post extends Join {
 	}
 
 	public function get_where() {
-		global $wpdb;
-
-		return new Sql\Where\Where_Null( new Sql\Select\Select( Sql\Value::table( $wpdb->posts ), Sql\Value::column( 'ID' ) ), $this->logic );
+		return new Sql\Where\Where_Null( new Sql\Select\Select( Sql\Value::table( 'joined_post' ), Sql\Value::column( 'ID' ) ), $this->logic );
 	}
 
 	public function get_join_value( $value ) {
