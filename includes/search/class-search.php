@@ -179,6 +179,9 @@ class Search {
 	 * Instead the cursor remembers the last ID that was read, and the highest ID of each source when the run started,
 	 * so rows created by the run are left alone.
 	 *
+	 * Deleting a row can make others match, such as the children of a deleted post. These can't be undone, so a delete
+	 * records the matching rows before the first is removed, and the cursor remembers how many of them have been read.
+	 *
 	 * @param Action\Action $action Action, in save mode.
 	 * @param Totals $totals Totals from before the save.
 	 * @param int $offset Number of rows read by earlier pages.
@@ -192,13 +195,32 @@ class Search {
 			return $position;
 		}
 
-		[ $source_pos, $last_id, $max_ids ] = $position;
+		[ $source_pos, $last_id, $max_ids, $delete_key ] = $position;
+		$delete_ids = null;
+
+		if ( $action instanceof Action\Type\Delete ) {
+			// Only the first page records the rows. Recording them again after a delete would include new matches
+			$delete_ids = $cursor === '' ? $this->record_delete( $delete_key ) : $this->get_recorded_delete( $delete_key );
+			if ( $delete_ids instanceof WP_Error ) {
+				return $delete_ids;
+			}
+		}
+
 		$rows = [];
 		$remaining = $per_page;
 		$source_count = count( $this->sources );
 
 		while ( $source_pos < $source_count && $remaining > 0 ) {
-			$found = $this->sources[ $source_pos ]->get_rows_after( $last_id, $max_ids[ $source_pos ], $remaining );
+			$source = $this->sources[ $source_pos ];
+
+			if ( $delete_ids === null ) {
+				$found = $source->get_rows_after( $last_id, $max_ids[ $source_pos ], $remaining );
+			} else {
+				// When deleting, `$last_id` is the number of recorded rows that have been read
+				$batch = array_slice( $delete_ids[ $source_pos ], $last_id, $remaining );
+				$found = count( $batch ) > 0 ? $source->get_matched_rows_by_id( $batch ) : [];
+			}
+
 			if ( $found instanceof WP_Error ) {
 				return $found;
 			}
@@ -208,15 +230,26 @@ class Search {
 					'source_pos' => $source_pos,
 					'results' => $found,
 				];
-				$last_id = intval( array_values( $found[ count( $found ) - 1 ] )[0], 10 );
 			}
 
-			if ( count( $found ) < $remaining ) {
+			if ( $delete_ids !== null ) {
+				// A recorded row that no longer matches is read, but not returned
+				$read = count( $batch );
+				$last_id += $read;
+			} else {
+				$read = count( $found );
+
+				if ( $read > 0 ) {
+					$last_id = intval( array_values( $found[ $read - 1 ] )[0], 10 );
+				}
+			}
+
+			if ( $read < $remaining ) {
 				++$source_pos;
 				$last_id = 0;
 			}
 
-			$remaining -= count( $found );
+			$remaining -= $read;
 		}
 
 		$errors = [];
@@ -234,7 +267,9 @@ class Search {
 
 		if ( $source_pos < $source_count ) {
 			$progress['next'] = $offset + $per_page - $remaining;
-			$progress['cursor'] = $source_pos . ':' . $last_id . ':' . implode( ',', $max_ids );
+			$progress['cursor'] = $source_pos . ':' . $last_id . ':' . implode( ',', $max_ids ) . ( $delete_key !== '' ? ':' . $delete_key : '' );
+		} elseif ( $delete_key !== '' ) {
+			delete_transient( $this->get_delete_transient( $delete_key ) );
 		}
 
 		$response = [
@@ -251,11 +286,65 @@ class Search {
 	}
 
 	/**
+	 * Record the rows that are to be deleted
+	 *
+	 * @param string $key Filled with the key to read the record with.
+	 * @return list<list<int>>|WP_Error Row IDs for each source
+	 */
+	private function record_delete( string &$key ) {
+		$ids = [];
+
+		foreach ( $this->sources as $source ) {
+			$found = $source->get_matched_ids();
+			if ( $found instanceof WP_Error ) {
+				return $found;
+			}
+
+			$ids[] = $found;
+		}
+
+		$key = wp_generate_password( 20, false );
+
+		if ( ! set_transient( $this->get_delete_transient( $key ), $ids, DAY_IN_SECONDS ) ) {
+			return new WP_Error( 'searchregex_delete', __( 'Unable to record the rows to delete. Nothing has been deleted.', 'search-regex' ), [ 'status' => 500 ] );
+		}
+
+		return $ids;
+	}
+
+	/**
+	 * Get the rows recorded when a delete started
+	 *
+	 * @param string $key Key from the cursor.
+	 * @return list<list<int>>|WP_Error Row IDs for each source
+	 */
+	private function get_recorded_delete( string $key ) {
+		$ids = get_transient( $this->get_delete_transient( $key ) );
+
+		if ( ! is_array( $ids ) || count( $ids ) !== count( $this->sources ) ) {
+			return new WP_Error( 'searchregex_cursor', __( 'This delete can no longer be continued. Search again to delete the remaining rows.', 'search-regex' ), [ 'status' => 400 ] );
+		}
+
+		/** @var list<list<int>> $ids */
+		return $ids;
+	}
+
+	/**
+	 * Get the name of the transient holding the rows of a delete, which only the user who started it can read
+	 *
+	 * @param string $key Key from the cursor.
+	 * @return string
+	 */
+	private function get_delete_transient( string $key ): string {
+		return 'searchregex_delete_' . get_current_user_id() . '_' . $key;
+	}
+
+	/**
 	 * Read a save cursor
 	 *
 	 * @param string $cursor Cursor, or empty to start.
 	 * @param int $offset Number of rows read by earlier pages.
-	 * @return array{int, int, list<int>}|WP_Error Source position, last row ID, and the highest ID of each source
+	 * @return array{int, int, list<int>, string}|WP_Error Source position, last row ID, the highest ID of each source, and the delete key
 	 */
 	private function get_cursor_position( string $cursor, int $offset ) {
 		if ( $cursor === '' && $offset === 0 ) {
@@ -270,14 +359,14 @@ class Search {
 				$max_ids[] = $max_id;
 			}
 
-			return [ 0, 0, $max_ids ];
+			return [ 0, 0, $max_ids, '' ];
 		}
 
-		if ( preg_match( '/^(\d+):(\d+):(\d+(?:,\d+)*)$/', $cursor, $matches ) === 1 ) {
+		if ( preg_match( '/^(\d+):(\d+):(\d+(?:,\d+)*)(?::([A-Za-z0-9]+))?$/', $cursor, $matches ) === 1 ) {
 			$max_ids = array_map( 'intval', explode( ',', $matches[3] ) );
 
 			if ( count( $max_ids ) === count( $this->sources ) ) {
-				return [ intval( $matches[1], 10 ), intval( $matches[2], 10 ), $max_ids ];
+				return [ intval( $matches[1], 10 ), intval( $matches[2], 10 ), $max_ids, $matches[4] ?? '' ];
 			}
 		}
 

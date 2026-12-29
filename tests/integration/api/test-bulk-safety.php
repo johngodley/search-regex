@@ -155,6 +155,39 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( 50, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key='_wp_old_slug' AND meta_value LIKE 'zebra-%'" ) );
 	}
 
+	public function testDeleteLeavesRowsThatOnlyMatchBecauseOfAnEarlierDelete() {
+		$pages = $this->factory->post->create_many( 26, [ 'post_type' => 'page' ] );
+		// Deleting a page moves its children up to the top level, which then match the search
+		$child = $this->factory->post->create( [ 'post_type' => 'page', 'post_parent' => $pages[0] ] );
+
+		$this->save_all( [ 'action' => 'delete', 'filters' => [ $this->get_filter( [ 'column' => 'post_parent', 'logic' => 'equals', 'startValue' => 0 ] ) ] ] );
+
+		$this->assertSame( [ $child ], get_posts( [ 'post_type' => 'page', 'fields' => 'ids', 'numberposts' => -1 ] ) );
+	}
+
+	public function testDeleteSkipsRowsThatStopMatching() {
+		$this->create_posts( 30, 'zebra' );
+		$first = $this->search( [ 'action' => 'delete', 'searchPhrase' => 'zebra' ] );
+		$remaining = get_posts( [ 'fields' => 'ids', 'numberposts' => -1 ] );
+		wp_update_post( [ 'ID' => $remaining[0], 'post_title' => 'lion', 'post_name' => 'lion' ] );
+
+		$this->search( [ 'action' => 'delete', 'searchPhrase' => 'zebra', 'page' => 25, 'cursor' => $first->data['progress']['cursor'] ] );
+
+		$this->assertSame( [ $remaining[0] ], get_posts( [ 'fields' => 'ids', 'numberposts' => -1 ] ) );
+	}
+
+	public function testDeleteCannotContinueWithoutItsRecordedRows() {
+		$this->create_posts( 30, 'zebra' );
+
+		// A cursor with no record, or with one that doesn't exist
+		foreach ( [ '0:25:999999', '0:25:999999:missing' ] as $cursor ) {
+			$result = $this->search( [ 'action' => 'delete', 'searchPhrase' => 'zebra', 'page' => 25, 'cursor' => $cursor ] );
+			$this->assertSame( 400, $result->status );
+		}
+
+		$this->assertSame( 30, $this->count_posts( 'zebra' ) );
+	}
+
 	public function testContinuingASaveNeedsACursor() {
 		$this->create_posts( 30, 'zebra' );
 

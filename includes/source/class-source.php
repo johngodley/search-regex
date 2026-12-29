@@ -290,6 +290,42 @@ abstract class Source {
 	}
 
 	/**
+	 * Get the IDs of every row the database matches with the filters, in order. Conditions that are checked in PHP are not
+	 * applied
+	 *
+	 * @return list<int>|\WP_Error
+	 */
+	public function get_matched_ids() {
+		$builder = new Sql\Builder();
+
+		$query = new Sql\Query();
+		$query->add_from( new Sql\From( Sql\Value::column( $this->get_table_name() ) ) );
+		$query->set_order( $this->get_table_name() . '.' . $this->get_table_id() );
+		$query->add_query( Filter\Filter::get_as_query( $this->filters, $this ) );
+
+		$ids = $builder->get_column( $query, new Sql\Modifier\Select_Id( Sql\Value::table( $this->get_table_name() ), Sql\Value::column( $this->get_table_id() ) ) );
+		if ( $ids instanceof WP_Error ) {
+			return $ids;
+		}
+
+		return array_map( 'intval', $ids );
+	}
+
+	/**
+	 * Get those of the given rows that still match the filters
+	 *
+	 * @param list<int> $ids Row IDs, at least one.
+	 * @return list<array<string, mixed>>|\WP_Error The database rows, or \WP_Error on error
+	 */
+	public function get_matched_rows_by_id( $ids ) {
+		$builder = new Sql\Builder();
+		$query = $this->get_matched_query( 0, count( $ids ) );
+		$query->add_where( new Sql\Where\Where_In( new Sql\Select\Select( Sql\Value::table( $this->get_table_name() ), Sql\Value::column( $this->get_table_id() ) ), 'IN', $ids ) );
+
+		return $builder->get_search( $query );
+	}
+
+	/**
 	 * Get the highest row ID in the source
 	 *
 	 * @return int|\WP_Error
