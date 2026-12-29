@@ -144,6 +144,23 @@ class RegexOrSearchTest extends SearchRegex_Api_Test {
 		$this->assertSameAsAlone( 'comment', [ 'column' => 'comment_approved', 'logic' => 'exclude', 'values' => [ '0' ] ], 'comment_content' );
 	}
 
+	public function testTextThatLooksLikeSql() {
+		$title = "Résumé from Paris (draft) FROM 'Rome' \\ 100% (final)";
+		self::factory()->post->create( [ 'post_title' => wp_slash( $title ) ] );
+
+		foreach ( [ [ 'case' ], [] ] as $flags ) {
+			$this->assertAlternative(
+				[ 'regex', $title ],
+				[
+					'column' => 'post_title',
+					'logic' => 'equals',
+					'value' => $title,
+					'flags' => $flags,
+				]
+			);
+		}
+	}
+
 	public function testMatchColumnsAreNotPartOfTheRow() {
 		$rows = [];
 		$record = function ( $row ) use ( &$rows ) {

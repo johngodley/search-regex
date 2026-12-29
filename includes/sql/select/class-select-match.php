@@ -32,7 +32,7 @@ class Select_Match extends Select {
 
 		// The same column names as a WHERE would use
 		$modifier = new Sql\Modifier\Modifier();
-		$condition = '(' . implode( ' AND ', $modifier->get_where( $this->query->get_where(), $joins ) ) . ')';
+		$condition = $this->hide_from( '(' . implode( ' AND ', $modifier->get_where( $this->query->get_where(), $joins ) ) . ')' );
 
 		foreach ( $joins as $join ) {
 			if ( $join instanceof Sql\Join\Meta ) {
@@ -42,5 +42,20 @@ class Select_Match extends Select {
 		}
 
 		return $condition . ' AS ' . $this->column;
+	}
+
+	/**
+	 * Split any "from" inside a string. For a query with non-ASCII characters WordPress takes the word after the first FROM
+	 * to be the table name, and this comes before the real one. MySQL joins the parts of a split string back together
+	 *
+	 * @param string $sql SQL condition.
+	 * @return string
+	 */
+	private function hide_from( string $sql ): string {
+		return (string) preg_replace_callback(
+			"/'(?:[^'\\\\]|\\\\.)*+'/s",
+			fn( $string ) => (string) preg_replace( '/f(?=rom)/i', "$0' '", $string[0] ),
+			$sql
+		);
 	}
 }
