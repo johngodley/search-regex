@@ -312,6 +312,12 @@ class Filter {
 		// At least one matching filter must match
 		foreach ( $this->get_items( $source ) as $item ) {
 			$match_count += $item->is_matching() ? 1 : 0;
+
+			// The database says the row does not match, so only show its values
+			if ( $item->is_rejected( $row ) ) {
+				$item = $item->get_view_only();
+			}
+
 			$column_values = $item->get_values_for_row( $row );
 
 			foreach ( $column_values as $column => $value ) {
@@ -355,7 +361,8 @@ class Filter {
 		$query = new Sql\Query();
 		$wheres = [];
 
-		// A regular expression can only be checked in PHP. The conditions are ORed, so the database can't then leave out any row
+		// A regular expression can only be checked in PHP. The conditions are ORed, so the database can't then leave out any
+		// row. Instead it returns whether each row matches the other conditions, as PHP does not compare in the same way
 		$is_advanced = $this->is_advanced();
 
 		foreach ( $this->get_items( $source ) as $filter ) {
@@ -363,6 +370,16 @@ class Filter {
 
 			if ( $is_advanced ) {
 				$query->add_select_only( $new_query );
+
+				if ( ! $filter->is_advanced() ) {
+					$new_query = $filter->modify_query( $new_query );
+
+					if ( count( $new_query->get_where() ) > 0 ) {
+						$match_column = 'searchregex_match_' . (string) spl_object_id( $filter );
+						$filter->set_match_column( $match_column );
+						$query->add_select( new Sql\Select\Select_Match( $match_column, $new_query ) );
+					}
+				}
 			} else {
 				$new_query = $filter->modify_query( $new_query );
 

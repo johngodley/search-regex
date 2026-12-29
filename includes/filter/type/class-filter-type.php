@@ -26,6 +26,12 @@ abstract class Filter_Type {
 	private bool $is_matching = true;
 
 	/**
+	 * Row column holding whether the database matched this filter, or null if the database has already left out the rows
+	 * that don't match
+	 */
+	private ?string $match_column = null;
+
+	/**
 	 * Constructor
 	 *
 	 * @param array<string, mixed> $item Filter item data.
@@ -51,6 +57,43 @@ abstract class Filter_Type {
 	 */
 	public function is_matching() {
 		return $this->is_matching;
+	}
+
+	/**
+	 * Set the row column holding whether the database matched this filter
+	 *
+	 * @param string $column Column name.
+	 * @return void
+	 */
+	public function set_match_column( $column ) {
+		$this->match_column = $column;
+	}
+
+	/**
+	 * Did the database decide that a row does not match this filter?
+	 *
+	 * @param array<string, mixed> $row Row of data from database.
+	 * @return boolean
+	 */
+	public function is_rejected( array $row ) {
+		// The database returns NULL, which is not a match, when comparing with an empty value
+		return $this->match_column !== null && array_key_exists( $this->match_column, $row ) && intval( $row[ $this->match_column ], 10 ) !== 1;
+	}
+
+	/**
+	 * Get a filter for the same column that matches nothing, but still returns its values
+	 *
+	 * @return Filter_Type
+	 */
+	public function get_view_only() {
+		$filter = self::create( [], $this->schema );
+		if ( ! $filter ) {
+			return $this;
+		}
+
+		$filter->set_non_matching();
+
+		return $filter;
 	}
 
 	/**
