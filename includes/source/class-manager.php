@@ -322,6 +322,24 @@ class Manager {
 	}
 
 	/**
+	 * Is a registered source handled by a class, or a subclass of it? A source can be registered again under another
+	 * name, so the name alone doesn't say what data it contains.
+	 *
+	 * @param string $source_name Source name.
+	 * @param class-string<Source> $class_name Source class.
+	 * @return bool
+	 */
+	public static function is_source_of_class( $source_name, $class_name ) {
+		foreach ( self::get_all_sources() as $source ) {
+			if ( $source['name'] === $source_name ) {
+				return is_a( $source['class'], $class_name, true );
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Get all the specified sources as source objects
 	 *
 	 * @param string[] $sources Array of source names.

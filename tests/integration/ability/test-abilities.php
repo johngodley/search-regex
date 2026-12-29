@@ -363,6 +363,32 @@ class AbilitiesTest extends SearchRegex_Api_Test {
 		$this->assertSame( 'zebra', get_metadata( 'post', $revision, 'animal', true ) );
 	}
 
+	public function testSourceAliasesAlsoExcludeRevisions() {
+		$aliases = fn( $sources ) => array_merge(
+			$sources, [
+				[ 'name' => 'posts-alias', 'class' => \SearchRegex\Source\Core\Post::class, 'label' => 'Posts alias', 'type' => 'core' ],
+				[ 'name' => 'meta-alias', 'class' => \SearchRegex\Source\Core\Post_Meta::class, 'label' => 'Meta alias', 'type' => 'core' ],
+			]
+		);
+		add_filter( 'searchregex_sources_core', $aliases );
+		$this->set_replace_enabled( true );
+		$this->setNonce();
+		[ $id ] = $this->create_posts( 1 );
+		$revision = $this->factory->post->create( [ 'post_type' => 'revision', 'post_parent' => $id, 'post_title' => 'zebra old' ] );
+		add_metadata( 'post', $id, 'animal', 'zebra' );
+		add_metadata( 'post', $revision, 'animal', 'zebra' );
+
+		$meta = $this->run_ability( self::REPLACE, $this->get_replace_input( [ 'source' => 'meta-alias' ] ) );
+		$posts = $this->run_ability( self::REPLACE, $this->get_replace_input( [ 'source' => 'posts-alias' ] ) );
+		remove_filter( 'searchregex_sources_core', $aliases );
+
+		$this->assertSame( 1, $meta['matched'] );
+		$this->assertSame( 1, $posts['matched'] );
+		$this->assertSame( 'zebra old', get_post( $revision )->post_title );
+		$this->assertSame( 'zebra', get_metadata( 'post', $revision, 'animal', true ) );
+		$this->assertContains( 'zebra 0', wp_list_pluck( wp_get_post_revisions( $id ), 'post_title' ) );
+	}
+
 	public function testUnchangedPostsGetNoRevision() {
 		$this->set_replace_enabled( true );
 		$this->setNonce();

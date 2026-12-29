@@ -259,7 +259,7 @@ class Abilities {
 		$row_ids = array_map( fn( $row ) => $row->get_row_id(), $found );
 
 		// WordPress stores a revision after a post is updated, so the original is lost unless it already has one
-		if ( $input['source'] === 'posts' && Plugin\Settings::init()->can_save() ) {
+		if ( Source\Manager::is_source_of_class( $input['source'], Source\Core\Post::class ) && Plugin\Settings::init()->can_save() ) {
 			foreach ( $found as $row ) {
 				if ( Search\Bulk_Replace::has_replacement( $row ) ) {
 					wp_save_post_revision( $row->get_row_id() );

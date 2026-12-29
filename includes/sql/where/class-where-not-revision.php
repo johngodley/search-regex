@@ -12,10 +12,10 @@ class Where_Not_Revision extends Where {
 	/**
 	 * Constructor
 	 *
-	 * @param Source\Source $source The `posts` or `post-meta` source.
+	 * @param Source\Source $source A posts or post meta source.
 	 */
 	public function __construct( Source\Source $source ) {
-		$is_post = $source->is_type( 'posts' );
+		$is_post = $source instanceof Source\Core\Post;
 
 		parent::__construct(
 			new Sql\Select\Select( Sql\Value::table( $source->get_table_name() ), Sql\Value::column( $is_post ? 'post_type' : 'post_id' ) ),

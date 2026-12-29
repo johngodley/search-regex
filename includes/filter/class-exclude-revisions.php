@@ -20,7 +20,7 @@ class Exclude_Revisions extends Filter {
 	}
 
 	public function is_for_source( $source ) {
-		return $source === 'posts' || $source === 'post-meta';
+		return Source\Manager::is_source_of_class( $source, Source\Core\Post::class ) || Source\Manager::is_source_of_class( $source, Source\Core\Post_Meta::class );
 	}
 
 	public function get_matching_filter( array $existing, Source\Source $source, array $row, Action\Action $action ) {
