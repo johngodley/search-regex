@@ -232,6 +232,30 @@ describe( 'Performing a simple replacement over several requests', () => {
 	} );
 } );
 
+describe( 'Modifying categories and tags', () => {
+	it.each( [
+		[ 'a category with nothing chosen', [ { column: 'category' } ], true ],
+		[ 'a tag with an empty list', [ { column: 'post_tag', values: [] } ], true ],
+		[ 'a title, but no category', [ { column: 'post_title' }, { column: 'category', values: [] } ], true ],
+		[ 'a chosen category', [ { column: 'category', values: [ '5' ] } ], false ],
+		[ 'only a title', [ { column: 'post_title' } ], false ],
+	] )( 'checks Replace All for %s', ( _name, actionOption, disabled ) => {
+		useSearchStore.getState().clearResults();
+		useSearchStore.getState().setReplaceAll( false );
+		useSearchStore.getState().setIsSaving( false );
+		useSearchStore.getState().setMode( 'advanced' );
+		useSearchStore.getState().setSearch( { action: 'modify', actionOption } as object );
+
+		render(
+			<QueryClientProvider client={ new QueryClient() }>
+				<SearchReplace />
+			</QueryClientProvider>
+		);
+
+		expect( getButton( 'Replace All' ).disabled ).toBe( disabled );
+	} );
+} );
+
 describe( 'Performing an action that finishes in one request', () => {
 	beforeEach( () => {
 		jest.mocked( apiFetch ).mockResolvedValue( {

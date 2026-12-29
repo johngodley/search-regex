@@ -379,8 +379,17 @@ export function hasValue( replacement: Replacement | null, column: ResultColumn,
 	}
 
 	if ( columnSchema.type === 'member' ) {
-		// There may be no values yet
-		return !! ( replacement.values && replacement.values[ 0 ] !== ( column.contexts[ 0 ] as any )?.value );
+		if ( ! replacement.values ) {
+			return false;
+		}
+
+		// The whole list is compared, as any value can be removed. There may also be no values yet
+		const current = ( column.contexts as ContextValue[] )
+			.filter( ( item ) => item.type !== 'empty' && item.type !== 'add' )
+			.map( ( item ) => String( item.value ) );
+		const next = replacement.values.map( String );
+
+		return next.length !== current.length || next.some( ( value ) => ! current.includes( value ) );
 	}
 
 	if ( columnSchema.type === 'keyvalue' && replacement.items ) {

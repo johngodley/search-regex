@@ -14,6 +14,18 @@ interface ActionOption {
 	hook?: string;
 }
 
+interface ModifyOption {
+	column: string;
+	values?: string[];
+}
+
+// A category or tag change with nothing chosen does nothing
+function isMissingTerms( options: ModifyOption[] ): boolean {
+	return options.some(
+		( { column, values } ) => ( column === 'category' || column === 'post_tag' ) && ! values?.length
+	);
+}
+
 function isPerformReady( action: string, actionOption: ActionOption, replacement: string | null ): boolean {
 	if ( action === 'replace' && replacement === null ) {
 		return true;
@@ -28,7 +40,7 @@ function isPerformReady( action: string, actionOption: ActionOption, replacement
 	}
 
 	if ( action === 'modify' ) {
-		return actionOption.length !== undefined && actionOption.length > 0;
+		return Array.isArray( actionOption ) && actionOption.length > 0 && ! isMissingTerms( actionOption );
 	}
 
 	if ( action === 'action' ) {

@@ -145,6 +145,8 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 * Fix bulk actions changing too many or too few rows
 * Fix bulk actions stopping at the first row that cannot be saved. Rows that cannot be saved or deleted are now listed
 * Fix 'Modify Matches' removing all categories or tags when none are chosen
+* 'Replace All' is now disabled until a category or tag change has a value chosen
+* Fix being unable to save a row after removing one of its categories or tags
 * A meta filter for any key and any value is now an error, instead of being ignored
 * Fix replacing a category or tag with one that does not exist removing it
 * Fix a date being changed by the wrong amount after switching from 'Set Value'

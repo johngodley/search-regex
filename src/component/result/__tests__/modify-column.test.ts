@@ -54,6 +54,21 @@ describe( 'getReplacedColumn for categories', () => {
 
 		expect( hasValue( change as Parameters< typeof hasValue >[ 0 ], empty, category ) ).toBe( true );
 	} );
+
+	it.each( [
+		[ 'unchanged', [ '5', '6' ], false ],
+		[ 'reordered', [ 6, 5 ], false ],
+		[ 'first removed', [ '6' ], true ],
+		[ 'second removed', [ '5' ], true ],
+		[ 'all removed', [], true ],
+		[ 'one added after the others', [ '5', '6', '7' ], true ],
+		[ 'one swapped', [ '5', '7' ], true ],
+	] )( 'knows if a row has changed when %s', ( _name, values, expected ) => {
+		const row = { ...categories, contexts: categories.contexts.slice( 0, 2 ) } as ResultColumn;
+		const change = { column: 'category', values } as object;
+
+		expect( hasValue( change as Parameters< typeof hasValue >[ 0 ], row, category ) ).toBe( expected );
+	} );
 } );
 
 describe( 'getReplacedColumn for a date', () => {
