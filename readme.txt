@@ -1,6 +1,5 @@
 === Search Regex ===
 Contributors: johnny5
-Donate link: http://searchregex.com/donation/
 Tags: search, replace, regex, regular expression, database
 Tested up to: 7.2
 Stable tag: 3.6.0
@@ -137,36 +136,15 @@ Full documentation can be found on the [Search Regex](http://searchregex.com/) s
 
 == Changelog ==
 
-= 3.6.0 - December 2026 =
-* Add abilities so AI agents can search and preview replacements (WordPress 6.9+)
-* Add an option to let AI agents replace data, which is off by default
+= 3.6.0 - December 30th 2026 =
+* Add abilities so AI agents can search and preview replacements (WordPress 6.9+). Replacing is optional and off by default
 * Users can no longer be deleted, as this also deletes everything they have written
-* Various improvements to capabilities
-* Fix excluding a category or tag missing posts without that taxonomy, and returning posts that have it
-* Fix searching by both category and tag finding nothing
-* Fix a regular expression condition missing rows when it has an alternative condition
-* Fix category and tag searches counting a post more than once, or comparing the wrong ID
-* Fix an error when filtering by whether a post has a parent, or comment meta has a comment
-* Fix bulk delete removing rows that only matched because of an earlier delete, such as child pages
-* Fix bulk actions changing too many or too few rows
-* Fix bulk actions stopping at the first row that cannot be saved. Rows that cannot be saved or deleted are now listed
-* Fix 'Modify Matches' removing all categories or tags when none are chosen
-* 'Replace All' is now disabled until a category or tag change has a value chosen
-* Fix being unable to save a row after removing one of its categories or tags
-* A meta filter for any key and any value is now an error, instead of being ignored
-* Fix replacing a category or tag with one that does not exist removing it
-* Fix a date being changed by the wrong amount after switching from 'Set Value'
-* Fix switching tabs during a bulk action repeating some of the changes
-* Fix only the first change being made when changing meta data, categories, or tags twice
-* Fix 'Run Action' skipping rows when the hook changes what matches
-* Fix a cancelled search replacing the progress of a later action
-* Fix the form staying locked, or showing 'Cancel', after a bulk action has ended
-* Fix WP-CLI '--limit' counting rows that cannot be replaced
+* Improved capabilities
+* Fix several problems with category and tag searches and changes
+* Fix several problems with searching and changing meta data
+* Fix several problems with bulk actions, including changing or deleting the wrong number of rows
 * Fix dates being saved and searched in UTC instead of as they were picked
-* Fix a meta value in the row editor no longer overwrites other values with the same key
-* Fix error when saving settings before dismissing the version notice
-* Fix progress not showing when an action finishes in one request
-* Fix rows being skipped and repeated when searching three or more sources
+* Fix regular expression conditions and searching multiple sources missing rows
 
 = 3.5.1 - October 6th 2026 =
 * Fix security issue with serialized user meta (found by R3D)
