@@ -165,6 +165,22 @@ class BulkSafetyApiTest extends SearchRegex_Api_Test {
 		$this->assertSame( [ $child ], get_posts( [ 'post_type' => 'page', 'fields' => 'ids', 'numberposts' => -1 ] ) );
 	}
 
+	/**
+	 * @dataProvider provide_searches
+	 */
+	public function testDeleteLeavesRowsThatStartMatching( $phrase, $flags ) {
+		$this->create_posts( 30, 'zebra' );
+		$this->create_posts( 1, 'lion' );
+		$params = [ 'action' => 'delete', 'searchPhrase' => $phrase, 'searchFlags' => $flags ];
+
+		$first = $this->search( $params );
+		$lion = get_posts( [ 's' => 'lion', 'fields' => 'ids' ] )[0];
+		wp_update_post( [ 'ID' => $lion, 'post_title' => 'zebra 99' ] );
+		$this->search( array_merge( $params, [ 'page' => 25, 'cursor' => $first->data['progress']['cursor'] ] ) );
+
+		$this->assertSame( [ $lion ], get_posts( [ 'fields' => 'ids', 'numberposts' => -1 ] ) );
+	}
+
 	public function testDeleteSkipsRowsThatStopMatching() {
 		$this->create_posts( 30, 'zebra' );
 		$first = $this->search( [ 'action' => 'delete', 'searchPhrase' => 'zebra' ] );

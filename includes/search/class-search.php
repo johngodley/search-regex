@@ -29,6 +29,11 @@ use WP_Error;
  */
 class Search {
 	/**
+	 * Number of rows read at a time when checking which to delete
+	 */
+	const DELETE_CHECK_SIZE = 100;
+
+	/**
 	 * The sources to search across.
 	 *
 	 * @var Source\Source[]
@@ -180,7 +185,7 @@ class Search {
 	 * so rows created by the run are left alone.
 	 *
 	 * Deleting a row can make others match, such as the children of a deleted post. These can't be undone, so a delete
-	 * records the matching rows before the first is removed, and the cursor remembers how many of them have been read.
+	 * records the matching rows before the first is removed, and the cursor remembers how far through that record it is.
 	 *
 	 * @param Action\Action $action Action, in save mode.
 	 * @param Totals $totals Totals from before the save.
@@ -200,7 +205,7 @@ class Search {
 
 		if ( $action instanceof Action\Type\Delete ) {
 			// Only the first page records the rows. Recording them again after a delete would include new matches
-			$delete_ids = $cursor === '' ? $this->record_delete( $delete_key ) : $this->get_recorded_delete( $delete_key );
+			$delete_ids = $cursor === '' ? $this->record_delete( $action, $delete_key ) : $this->get_recorded_delete( $delete_key );
 			if ( $delete_ids instanceof WP_Error ) {
 				return $delete_ids;
 			}
@@ -218,7 +223,8 @@ class Search {
 			} else {
 				// When deleting, `$last_id` is the number of recorded rows that have been read
 				$batch = array_slice( $delete_ids[ $source_pos ], $last_id, $remaining );
-				$found = count( $batch ) > 0 ? $source->get_matched_rows_by_id( $batch ) : [];
+				$ids = array_values( array_filter( $batch, fn( $id ) => $id > 0 ) );
+				$found = count( $ids ) > 0 ? $source->get_matched_rows_by_id( $ids ) : [];
 			}
 
 			if ( $found instanceof WP_Error ) {
@@ -233,7 +239,7 @@ class Search {
 			}
 
 			if ( $delete_ids !== null ) {
-				// A recorded row that no longer matches is read, but not returned
+				// Rows that did not match, or no longer do, are read but not returned
 				$read = count( $batch );
 				$last_id += $read;
 			} else {
@@ -288,16 +294,25 @@ class Search {
 	/**
 	 * Record the rows that are to be deleted
 	 *
+	 * @param Action\Action $action Action.
 	 * @param string $key Filled with the key to read the record with.
-	 * @return list<list<int>>|WP_Error Row IDs for each source
+	 * @return list<list<int>>|WP_Error Row IDs for each source, with 0 for a row that was read but did not match
 	 */
-	private function record_delete( string &$key ) {
+	private function record_delete( Action\Action $action, string &$key ) {
 		$ids = [];
 
 		foreach ( $this->sources as $source ) {
 			$found = $source->get_matched_ids();
 			if ( $found instanceof WP_Error ) {
 				return $found;
+			}
+
+			// The database can't check everything, such as a regular expression, so also check each row now
+			if ( $source->has_advanced_filter() ) {
+				$found = $this->check_delete_ids( $source, $found, $action );
+				if ( $found instanceof WP_Error ) {
+					return $found;
+				}
 			}
 
 			$ids[] = $found;
@@ -310,6 +325,39 @@ class Search {
 		}
 
 		return $ids;
+	}
+
+	/**
+	 * Replace the ID of any row that does not match the filters with 0. The position of each row is kept, as progress is
+	 * measured in rows read
+	 *
+	 * @param Source\Source $source Source.
+	 * @param list<int> $ids Row IDs.
+	 * @param Action\Action $action Action.
+	 * @return list<int>|WP_Error
+	 */
+	private function check_delete_ids( Source\Source $source, $ids, Action\Action $action ) {
+		$checked = [];
+
+		foreach ( array_chunk( $ids, self::DELETE_CHECK_SIZE ) as $chunk ) {
+			$rows = $source->get_matched_rows_by_id( $chunk );
+			if ( $rows instanceof WP_Error ) {
+				return $rows;
+			}
+
+			$matched = [];
+			foreach ( $rows as $row ) {
+				if ( count( Filter\Filter::get_result_matches( $source, $row, $action ) ) > 0 ) {
+					$matched[ intval( array_values( $row )[0], 10 ) ] = true;
+				}
+			}
+
+			foreach ( $chunk as $id ) {
+				$checked[] = isset( $matched[ $id ] ) ? $id : 0;
+			}
+		}
+
+		return $checked;
 	}
 
 	/**
